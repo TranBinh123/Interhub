@@ -203,7 +203,7 @@ export function calcResult(scores) {
 // Lưu trữ (localStorage, đọc lại mỗi lần để các tab luôn thấy dữ liệu mới nhất)
 // ============================================
 function emptyState() {
-  return { periods: {}, interns: {}, tickets: {}, departments: {}, members: {}, schoolCommittee: {}, catalogV4: true, catalogV5: false };
+  return { periods: {}, interns: {}, tickets: {}, departments: {}, members: {}, schoolCommittee: {}, deptStats: {}, deptEvaluators: {}, committeeStats: {}, catalogV4: true, catalogV5: false };
 }
 
 // Thêm các bộ phận chính thức còn thiếu (không ghi đè bộ phận đã có)
@@ -228,6 +228,9 @@ function read() {
         departments: p.departments || {},
         members: p.members || {},
         schoolCommittee: p.schoolCommittee || {},
+        deptStats: p.deptStats || {},
+        deptEvaluators: p.deptEvaluators || {},
+        committeeStats: p.committeeStats || {},
         catalogV4: p.catalogV4 === true,
         catalogV5: p.catalogV5 === true
       };
@@ -1387,6 +1390,25 @@ export function listTickets(actor, periodId = null) {
     .map(t => ({ ...t }));
 }
 
+// Số liệu tổng quan theo bộ phận (kéo từ dept_stats, chỉ có tổng và số đã chốt)
+export function listDeptStats(periodId = null) {
+  return Object.values(read().deptStats || {})
+    .filter(s => !periodId || s.periodId === periodId)
+    .map(s => ({ ...s }));
+}
+
+export function listDeptEvaluators(periodId = null) {
+  return Object.values(read().deptEvaluators || {})
+    .filter(s => !periodId || s.periodId === periodId)
+    .map(s => ({ ...s }));
+}
+
+export function listCommitteeStats(periodId = null) {
+  return Object.values(read().committeeStats || {})
+    .filter(s => !periodId || s.periodId === periodId)
+    .map(s => ({ ...s }));
+}
+
 export function listAllTickets(periodId = null) {
   return Object.values(read().tickets)
     .filter(t => !periodId || t.periodId === periodId)
@@ -2083,6 +2105,9 @@ export const DemoStore = {
   resetDemo,
   listTickets,
   listAllTickets,
+  listDeptStats,
+  listDeptEvaluators,
+  listCommitteeStats,
   getTicket,
   activePeriod,
   todoFor,

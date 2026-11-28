@@ -22,7 +22,8 @@ import {
   query,
   where,
   writeBatch,
-  updateDoc
+  updateDoc,
+  increment
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { applyRemoteCollection, setPersistHook, syncMembers, DEFAULT_DEPARTMENTS } from "./demo-store.js";
 import { announce } from "./components/messages.js";
@@ -40,6 +41,8 @@ const SYNCED = {
   }
 };
 
+const STATS_COL = "dept_stats";
+const COMMITTEE_STATS = "committee_stats"; // số phiếu chưa chốt theo từng thành viên Tổ CTSV
 const BATCH_LIMIT = 400; // Firestore cho tối đa 500 thao tác mỗi batch
 
 const db = getFirestore();
@@ -92,8 +95,13 @@ function diffCollection(key, prev, next) {
 async function commitChunk(ops) {
   const batch = writeBatch(db);
   for (const op of ops) {
-    const ref = doc(db, op.col, op.id);
+    const ref = op.path ? doc(db, ...op.path.split("/")) : doc(db, op.col, op.id);
     if (op.remove) batch.delete(ref);
+    else if (op.incFields) {
+      const change = { updatedAt: new Date().toISOString() };
+      for (const [field, delta] of Object.entries(op.incFields)) change[field] = increment(delta);
+      batch.update(ref, change);
+    }
     else batch.set(ref, plain(op.data));
   }
   await batch.commit();
@@ -104,7 +112,7 @@ async function commit(ops) {
   const rejected = [];
   for (let start = 0; start < ops.length; start += BATCH_LIMIT) {
     const chunk = ops.slice(start, start + BATCH_LIMIT).filter(op => {
-      if (validId(op.id)) return true;
+      if (op.path ? op.path.split("/").every(Boolean) : validId(op.id)) return true;
       rejected.push(op);
       return false;
     });
@@ -130,20 +138,100 @@ function friendlyError(error) {
   return `Không lưu được dữ liệu lên Firestore: ${error?.message || error}`;
 }
 
+// ---------- Số liệu tổng quan (dept_stats) ----------
+// dept_stats/{kỳ__bộ phận}: tổng phiếu và số đã chốt của bộ phận (HR và TBP đọc)
+// dept_stats/{kỳ__bộ phận}/evaluators/{người đánh giá}: cùng số liệu theo người hướng dẫn / TBP (TBP đọc)
+// Không có điểm, nhận xét hay tên SVTT.
+export function statsId(periodId, department) {
+  return `${periodId}__${department || "_"}`;
+}
+
+function evaluatorKey(t) {
+  return t.evaluatorUid || (t.evaluatorAssigned ? "_tbp" : "_none");
+}
+
+function evaluatorName(t) {
+  return t.evaluatorName || (t.evaluatorAssigned ? "Trưởng bộ phận" : "Chưa giao");
+}
+
+// Toàn bộ số liệu: { "đường dẫn document": dữ liệu }
+export function computeDeptStats(tickets) {
+  const out = {};
+  for (const t of Object.values(tickets || {})) {
+    if (!t || !t.periodId) continue;
+    const parent = `${STATS_COL}/${statsId(t.periodId, t.department)}`;
+    const child = `${parent}/evaluators/${evaluatorKey(t)}`;
+    const base = { periodId: t.periodId, department: t.department || "" };
+    if (!out[parent]) out[parent] = { ...base, total: 0, finalized: 0 };
+    if (!out[child]) out[child] = { ...base, name: evaluatorName(t), total: 0, finalized: 0 };
+    out[parent].total += 1;
+    out[child].total += 1;
+    if (t.status === "da_chot") {
+      out[parent].finalized += 1;
+      out[child].finalized += 1;
+    }
+    // Tổ CTSV: số phiếu được giao cho từng thành viên mà chưa chốt
+    if (t.committeeUid && t.status !== "da_chot") {
+      const cpath = `${COMMITTEE_STATS}/${t.periodId}__${t.committeeUid}`;
+      if (!out[cpath]) out[cpath] = { periodId: t.periodId, committeeUid: t.committeeUid, name: t.committeeName || "Tổ CTSV", pending: 0 };
+      out[cpath].pending += 1;
+    }
+  }
+  return out;
+}
+
+// So hai bản số liệu theo đường dẫn; chỉ so các trường có trong bản mới (bỏ qua updatedAt)
+function diffStats(prevMap, nextMap) {
+  const ops = [];
+  for (const [path, data] of Object.entries(nextMap)) {
+    const old = prevMap[path];
+    const same = !!old && Object.keys(data).every(k => jsonOf(old[k]) === jsonOf(data[k]));
+    if (!same) ops.push({ path, data });
+  }
+  for (const path of Object.keys(prevMap)) {
+    if (!(path in nextMap)) ops.push({ path, remove: true });
+  }
+  return ops;
+}
+
+// HR/Admin: tính lại toàn bộ số liệu từ phiếu.
+// Tổ CTSV: khi phiếu vừa chuyển sang đã chốt, tăng số của bộ phận (bắt buộc)
+// và của người đánh giá (phụ: nếu chưa có document thì HR sẽ tính lại khi mở ứng dụng).
+function statsOps(prev, next) {
+  if (writerIsHR) {
+    return diffStats(computeDeptStats(prev?.tickets), computeDeptStats(next?.tickets));
+  }
+  const before = prev?.tickets || {};
+  const ops = [];
+  for (const [id, t] of Object.entries(next?.tickets || {})) {
+    const old = before[id];
+    if (!t || !t.periodId || t.status !== "da_chot" || (old && old.status === "da_chot")) continue;
+    const parent = `${STATS_COL}/${statsId(t.periodId, t.department)}`;
+    ops.push({ path: parent, incFields: { finalized: 1 } });
+    ops.push({ path: `${parent}/evaluators/${evaluatorKey(t)}`, incFields: { finalized: 1 }, optional: true });
+    if (t.committeeUid) {
+      ops.push({ path: `${COMMITTEE_STATS}/${t.periodId}__${t.committeeUid}`, incFields: { pending: -1 }, optional: true });
+    }
+  }
+  return ops;
+}
+
 function onWrite(prev, next) {
   const keys = Object.keys(SYNCED).filter(key => key !== "departments" || writerIsHR);
-  const ops = keys.flatMap(key => diffCollection(key, prev, next));
+  const ops = keys.flatMap(key => diffCollection(key, prev, next)).concat(statsOps(prev, next));
   if (!ops.length) return;
   queue = queue
     .then(() => commit(ops))
     .then(
       rejected => {
-        lastError = rejected.length ? friendlyError(rejected[0].error) : "";
-        if (rejected.length) {
-          console.error("[InternHub] Thay đổi bị từ chối:", rejected);
+        // Phần phụ (số theo người đánh giá) không báo cho người dùng
+        const real = rejected.filter(op => !op.optional);
+        lastError = real.length ? friendlyError(real[0].error) : "";
+        if (real.length) {
+          console.error("[InternHub] Thay đổi bị từ chối:", real);
           // Báo ngay cho người dùng, không để thay đổi chỉ nằm trên máy
           try {
-            announce(`${lastError} (${rejected.length} thay đổi chưa lưu)`, "error");
+            announce(`${lastError} (${real.length} thay đổi chưa lưu)`, "error");
           } catch (error) {
             // không có vùng thông báo trên trang này
           }
@@ -189,7 +277,7 @@ export async function loadInternsFromFirestore(profile, uid) {
 }
 
 // Đọc phiếu theo quyền: HR/Admin xem tất cả; người hướng dẫn xem phiếu mình chấm;
-// TBP xem phiếu bộ phận đang chờ duyệt và phiếu tự đánh giá; Tổ CTSV xem phiếu được giao.
+// TBP xem phiếu bộ phận đang chờ duyệt, chưa bắt đầu và phiếu tự đánh giá; Tổ CTSV xem phiếu được giao.
 export async function loadTicketsFromFirestore(profile, uid) {
   await waitForSync();
   if (!profile || !uid) return null;
@@ -202,9 +290,15 @@ export async function loadTicketsFromFirestore(profile, uid) {
   let queries = null;
   if (isAdmin || role === "hr") {
     queries = [col];
-  } else if ((role === "mentor" || role === "supervisor") && dept) {
-    // Xem toàn bộ phiếu của bộ phận (số liệu tổng quan); việc ghi vẫn giới hạn theo Rules
-    queries = [query(col, where("department", "==", dept))];
+  } else if (role === "mentor") {
+    queries = [query(col, where("evaluatorUid", "==", uid))];
+  } else if (role === "supervisor" && dept) {
+    // Chỉ các phiếu thuộc bước của TBP (khớp Rules). Số liệu tổng quan lấy từ dept_stats.
+    queries = [
+      query(col, where("department", "==", dept), where("status", "==", "cho_truong_bo_phan")),
+      query(col, where("department", "==", dept), where("status", "==", "chua_bat_dau")),
+      query(col, where("department", "==", dept), where("evaluatorAssigned", "==", true), where("evaluatorUid", "==", null))
+    ];
   } else if (role === "committee") {
     queries = [query(col, where("committeeUid", "==", uid))];
   }
@@ -218,6 +312,65 @@ export async function loadTicketsFromFirestore(profile, uid) {
     });
   }
   return merged;
+}
+
+// Đọc số liệu: HR/Admin đọc mọi bộ phận (chỉ tổng theo bộ phận);
+// TBP đọc bộ phận mình kèm số theo người đánh giá; vai trò khác không đọc.
+export async function loadDeptStatsFromFirestore(profile) {
+  await waitForSync();
+  const empty = { parents: {}, evaluators: {}, committee: {} };
+  if (!profile) return empty;
+  const role = profile.role;
+  const isAdmin = role === "admin" || profile.adminGranted === true;
+  if (isAdmin || role === "hr") {
+    return { parents: docsToMap(await getDocs(collection(db, STATS_COL))), evaluators: {}, committee: {} };
+  }
+  if (role === "committee") {
+    return { parents: {}, evaluators: {}, committee: docsToMap(await getDocs(collection(db, COMMITTEE_STATS))) };
+  }
+  if (role !== "supervisor" || !profile.department) return empty;
+  const parents = docsToMap(
+    await getDocs(query(collection(db, STATS_COL), where("department", "==", profile.department)))
+  );
+  const evaluators = {};
+  for (const sid of Object.keys(parents)) {
+    const subs = await getDocs(collection(db, STATS_COL, sid, "evaluators"));
+    subs.forEach(item => {
+      evaluators[`${STATS_COL}/${sid}/evaluators/${item.id}`] = item.data();
+    });
+  }
+  return { parents, evaluators, committee: {} };
+}
+
+// Toàn bộ số liệu đang có trên Firestore (HR), gồm cả số theo người đánh giá
+async function readAllStats() {
+  const out = {};
+  const ids = [];
+  const parents = await getDocs(collection(db, STATS_COL));
+  parents.forEach(item => {
+    out[`${STATS_COL}/${item.id}`] = item.data();
+    ids.push(item.id);
+  });
+  for (const sid of ids) {
+    const subs = await getDocs(collection(db, STATS_COL, sid, "evaluators"));
+    subs.forEach(item => {
+      out[`${STATS_COL}/${sid}/evaluators/${item.id}`] = item.data();
+    });
+  }
+  const committee = await getDocs(collection(db, COMMITTEE_STATS));
+  committee.forEach(item => {
+    out[`${COMMITTEE_STATS}/${item.id}`] = item.data();
+  });
+  return out;
+}
+
+// HR/Admin: so khớp số liệu trên Firestore với phiếu vừa tải, sửa phần lệch
+async function reconcileDeptStats(tickets) {
+  await waitForSync();
+  const ops = diffStats(await readAllStats(), computeDeptStats(tickets));
+  if (!ops.length) return;
+  const rejected = await commit(ops);
+  if (rejected.length) console.error("[InternHub] Không đồng bộ được số liệu tổng quan:", rejected);
 }
 
 // Tổ CTSV phụ trách từng trường: kết quả dạng { "Tên trường": uid }
@@ -298,7 +451,16 @@ export async function syncAllFromServer(profile, uid) {
   await step("phân công Tổ CTSV", async () => applyRemoteCollection("schoolCommittee", await loadSchoolCommitteesFromFirestore()));
   await step("phiếu", async () => {
     const tickets = await loadTicketsFromFirestore(profile, uid);
-    if (tickets) applyRemoteCollection("tickets", tickets);
+    if (tickets) {
+      applyRemoteCollection("tickets", tickets);
+      if (writerIsHR) await reconcileDeptStats(tickets);
+    }
+  });
+  await step("số liệu tổng quan", async () => {
+    const stats = await loadDeptStatsFromFirestore(profile);
+    applyRemoteCollection("deptStats", stats.parents);
+    applyRemoteCollection("deptEvaluators", stats.evaluators);
+    applyRemoteCollection("committeeStats", stats.committee);
   });
   return ok;
 }
