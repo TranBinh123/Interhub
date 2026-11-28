@@ -162,6 +162,55 @@ service cloud.firestore {
     }
 
     // ============================================
+    // dept_stats — số liệu tổng quan theo kỳ và bộ phận (id = periodId__department)
+    // Chỉ có tổng phiếu và số đã chốt, không có điểm, nhận xét hay tên SVTT.
+    // Đang xử lý = total - finalized (tính trên máy).
+    // ============================================
+    match /dept_stats/{statsId} {
+      // HR/Admin đọc tất cả; TBP đọc số liệu bộ phận mình. Người hướng dẫn không đọc số liệu.
+      allow read: if isHRorAdmin()
+        || (isSupervisor() && resource.data.department == myDept());
+
+      // HR/Admin ghi toàn bộ (tính lại từ phiếu thật)
+      allow create, delete, update: if isHRorAdmin();
+
+      // Tổ CTSV: khi chốt một phiếu chỉ được tăng số đã chốt thêm đúng 1
+      allow update: if isCommittee()
+        && changedKeys().hasOnly(['finalized', 'updatedAt'])
+        && request.resource.data.finalized == resource.data.finalized + 1;
+
+      // Số theo người đánh giá (cùng bộ phận với TBP)
+      match /evaluators/{evalKey} {
+        allow read: if isHRorAdmin()
+          || (isSupervisor() && get(/databases/$(database)/documents/dept_stats/$(statsId)).data.department == myDept());
+
+        allow create, delete, update: if isHRorAdmin();
+
+        // Tổ CTSV: tăng số đã chốt của người đánh giá thêm đúng 1
+        allow update: if isCommittee()
+          && changedKeys().hasOnly(['finalized', 'updatedAt'])
+          && request.resource.data.finalized == resource.data.finalized + 1;
+      }
+    }
+
+    // ============================================
+    // committee_stats — số phiếu chưa chốt theo từng thành viên Tổ CTSV (id = periodId__uid)
+    // ============================================
+    match /committee_stats/{statsId} {
+      // Mọi thành viên Tổ CTSV đọc (chỉ số đếm); HR/Admin đọc tất cả
+      allow read: if isHRorAdmin() || isCommittee();
+
+      // HR/Admin ghi toàn bộ (tính lại từ phiếu thật)
+      allow create, delete, update: if isHRorAdmin();
+
+      // Thành viên Tổ CTSV: khi chốt phiếu của mình chỉ được giảm số chưa chốt đúng 1
+      allow update: if isCommittee()
+        && resource.data.committeeUid == request.auth.uid
+        && changedKeys().hasOnly(['pending', 'updatedAt'])
+        && request.resource.data.pending == resource.data.pending - 1;
+    }
+
+    // ============================================
     // tickets — phiếu đánh giá (id = periodId-internId)
     // ============================================
     match /tickets/{ticketId} {
@@ -169,9 +218,18 @@ service cloud.firestore {
       // Đọc: HR/Admin xem tất cả. Người hướng dẫn và TBP xem tất cả phiếu của bộ phận mình
       // (chỉ đọc để tính số liệu tổng quan; việc ghi vẫn theo quy tắc bên dưới).
       // Tổ CTSV xem phiếu được giao.
+      // Số liệu tổng quan KHÔNG đọc từ đây mà lấy từ dept_stats (không chứa điểm).
+      // Người hướng dẫn chỉ đọc phiếu của mình. TBP chỉ đọc phiếu thuộc bước của mình: chờ duyệt,
+      // chưa bắt đầu (để phân công) và phiếu tự đánh giá.
       allow read: if isHRorAdmin()
-        || (isMentor() && resource.data.department == myDept())
-        || (isSupervisor() && resource.data.department == myDept())
+        || (isMentor() && resource.data.evaluatorUid == request.auth.uid)
+        || (isSupervisor() && resource.data.department == myDept()
+            && resource.data.status == 'cho_truong_bo_phan')
+        || (isSupervisor() && resource.data.department == myDept()
+            && resource.data.status == 'chua_bat_dau')
+        || (isSupervisor() && resource.data.department == myDept()
+            && resource.data.evaluatorAssigned == true
+            && resource.data.get('evaluatorUid', null) == null)
         || (isCommittee() && resource.data.committeeUid == request.auth.uid);
 
       // Tạo phiếu: khi mở kỳ (HR/Admin)
