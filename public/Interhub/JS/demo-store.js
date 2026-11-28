@@ -1050,15 +1050,9 @@ export function updateMember(uid, { role, department }) {
 }
 
 // Hồ sơ hiệu lực: áp dụng vai trò/bộ phận Admin đã chỉnh lên hồ sơ Firestore
+// Vai trò và bộ phận lấy đúng từ hồ sơ Firestore (không còn đổi vai trò mô phỏng trên từng trình duyệt)
 export function effectiveProfile(uid, profile) {
-  const member = read().members[uid];
-  if (!member) return profile;
-  return {
-    ...profile,
-    role: member.role,
-    department: member.department,
-    fullName: member.fullName || profile.fullName
-  };
+  return profile;
 }
 
 // ============================================

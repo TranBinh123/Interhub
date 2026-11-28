@@ -19,7 +19,8 @@ import {
   getDocs,
   query,
   where,
-  writeBatch
+  writeBatch,
+  updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { setPersistHook } from "./demo-store.js";
 
@@ -146,6 +147,12 @@ export async function loadInternsFromFirestore(profile, uid) {
     interns[item.id] = item.data();
   });
   return interns;
+}
+
+// Admin đổi vai trò/bộ phận: ghi lên hồ sơ users để mọi trình duyệt và ẩn danh đều thấy
+export async function saveUserRoleRemote(uid, role, department) {
+  await waitForSync();
+  await updateDoc(doc(db, "users", uid), { role, department: department || "" });
 }
 
 // Đọc toàn bộ kỳ đánh giá (mọi tài khoản đã duyệt được đọc)
