@@ -6,7 +6,7 @@
 //   periods          — kỳ đánh giá (mọi tài khoản đã duyệt đọc; HR/Admin ghi)
 //   tickets          — phiếu đánh giá (đọc theo vai trò; ghi theo Rules từng vai trò)
 //   schoolCommittee  — Tổ CTSV phụ trách từng trường (collection school_committees)
-// Chưa đồng bộ: departments (sẽ làm ở module Bộ phận).
+//   departments     — danh mục bộ phận (mọi tài khoản đã duyệt đọc; HR/Admin ghi)
 //
 // Đọc: layout.js gọi các hàm load* khi mở trang, rồi đưa kết quả vào kho mô phỏng (applyRemoteCollection).
 // Ghi: mỗi lần demo-store ghi, hook so sánh bản trước và bản sau, chỉ gửi document đã đổi.
@@ -24,7 +24,7 @@ import {
   writeBatch,
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
-import { applyRemoteCollection, setPersistHook, syncMembers } from "./demo-store.js";
+import { applyRemoteCollection, setPersistHook, syncMembers, DEFAULT_DEPARTMENTS } from "./demo-store.js";
 import { announce } from "./components/messages.js";
 
 // key trong kho mô phỏng → cấu hình đồng bộ
@@ -33,6 +33,7 @@ const SYNCED = {
   interns: { col: "interns" },
   periods: { col: "periods" },
   tickets: { col: "tickets" },
+  departments: { col: "departments" },
   schoolCommittee: {
     col: "school_committees",
     toDoc: (id, uid) => ({ school: id, committeeUid: uid })
@@ -44,6 +45,8 @@ const BATCH_LIMIT = 400; // Firestore cho tối đa 500 thao tác mỗi batch
 const db = getFirestore();
 let queue = Promise.resolve();
 let lastError = "";
+// Chỉ HR/Admin được ghi danh mục bộ phận lên Firestore
+let writerIsHR = false;
 
 // Bỏ giá trị undefined (Firestore không nhận), giữ null
 function plain(value) {
@@ -139,7 +142,8 @@ function friendlyError(error) {
 }
 
 function onWrite(prev, next) {
-  const ops = Object.keys(SYNCED).flatMap(key => diffCollection(key, prev, next));
+  const keys = Object.keys(SYNCED).filter(key => key !== "departments" || writerIsHR);
+  const ops = keys.flatMap(key => diffCollection(key, prev, next));
   if (!ops.length) return;
   queue = queue
     .then(() => commit(ops))
@@ -245,6 +249,25 @@ export async function loadSchoolCommitteesFromFirestore() {
 }
 
 // Đọc toàn bộ kỳ đánh giá (mọi tài khoản đã duyệt được đọc)
+// Danh mục bộ phận. HR/Admin: bổ sung các bộ phận chính thức còn thiếu trên Firestore.
+export async function loadDepartmentsFromFirestore() {
+  await waitForSync();
+  const remote = docsToMap(await getDocs(collection(db, SYNCED.departments.col)));
+  if (writerIsHR) {
+    const now = new Date().toISOString();
+    const missing = DEFAULT_DEPARTMENTS
+      .filter(d => !remote[d.code])
+      .map(d => ({ col: SYNCED.departments.col, id: d.code, data: { code: d.code, name: d.name, createdAt: now } }));
+    if (missing.length) {
+      for (const op of missing) remote[op.id] = op.data;
+      queue = queue.then(() => commit(missing)).then(() => undefined, error => {
+        console.error("[InternHub] Không bổ sung được bộ phận chính thức:", error);
+      });
+    }
+  }
+  return remote;
+}
+
 export async function loadPeriodsFromFirestore() {
   await waitForSync();
   return docsToMap(await getDocs(collection(db, SYNCED.periods.col)));
@@ -261,6 +284,8 @@ function docsToMap(snapshot) {
 // Đọc toàn bộ dữ liệu dùng chung cho tài khoản đang đăng nhập (mọi trang đều gọi hàm này khi mở)
 export async function syncAllFromServer(profile, uid) {
   let ok = true;
+  const role = profile?.role;
+  writerIsHR = role === "hr" || role === "admin" || profile?.adminGranted === true;
   const step = async (label, run) => {
     try {
       await run();
@@ -284,6 +309,7 @@ export async function syncAllFromServer(profile, uid) {
     const interns = await loadInternsFromFirestore(profile, uid);
     if (interns) applyRemoteCollection("interns", interns);
   });
+  await step("bộ phận", async () => applyRemoteCollection("departments", await loadDepartmentsFromFirestore()));
   await step("kỳ đánh giá", async () => applyRemoteCollection("periods", await loadPeriodsFromFirestore()));
   await step("phân công Tổ CTSV", async () => applyRemoteCollection("schoolCommittee", await loadSchoolCommitteesFromFirestore()));
   await step("phiếu", async () => {
