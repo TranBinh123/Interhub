@@ -202,14 +202,9 @@ export async function loadTicketsFromFirestore(profile, uid) {
   let queries = null;
   if (isAdmin || role === "hr") {
     queries = [col];
-  } else if (role === "mentor") {
-    queries = [query(col, where("evaluatorUid", "==", uid))];
-  } else if (role === "supervisor" && dept) {
-    queries = [
-      query(col, where("department", "==", dept), where("status", "==", "cho_truong_bo_phan")),
-      query(col, where("department", "==", dept), where("evaluatorAssigned", "==", true), where("evaluatorUid", "==", null)),
-      query(col, where("department", "==", dept), where("status", "==", "chua_bat_dau"))
-    ];
+  } else if ((role === "mentor" || role === "supervisor") && dept) {
+    // Xem toàn bộ phiếu của bộ phận (số liệu tổng quan); việc ghi vẫn giới hạn theo Rules
+    queries = [query(col, where("department", "==", dept))];
   } else if (role === "committee") {
     queries = [query(col, where("committeeUid", "==", uid))];
   }
