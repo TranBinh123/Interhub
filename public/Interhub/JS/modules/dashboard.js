@@ -401,35 +401,30 @@ export function renderTodo(period, actor) {
   }
 }
 
-// Ba thẻ tổng quan: HR thấy tất cả bộ phận; TBP và người hướng dẫn thấy cả bộ phận mình.
-// Rê chuột (hoặc bấm ⋯) để xem chi tiết: HR theo bộ phận, các vai trò khác theo người đánh giá.
+// Thẻ tổng quan lấy từ số liệu đã tính sẵn (không đọc phiếu). Đang xử lý = tổng - đã chốt.
+// HR: ba thẻ toàn trường; ⋯ theo bộ phận.
+// Trưởng bộ phận: ba thẻ bộ phận mình; ⋯ theo người hướng dẫn.
+// Tổ CTSV: chỉ thẻ chưa chốt (tổng phiếu Tổ CTSV chưa chốt); ⋯ theo từng thành viên.
+// Người hướng dẫn và vai trò khác: không hiển thị thẻ.
 const STAT_CARDS = [
-  { id: "statPending", filter: t => t.status !== STATUS.FINALIZED },
-  { id: "statFinalized", filter: t => t.status === STATUS.FINALIZED },
-  { id: "statTotal", filter: () => true }
+  { id: "statPending", value: s => s.total - s.finalized },
+  { id: "statFinalized", value: s => s.finalized },
+  { id: "statTotal", value: s => s.total }
 ];
+const ALL_CARD_IDS = ["statPending", "statFinalized", "statTotal"];
 
-function statScope() {
-  const period = DemoStore.activePeriod();
-  if (!period) return [];
-  const all = DemoStore.listAllTickets(period.id);
-  if (isHR()) return all;
-  const dept = actorInfo().department;
-  return all.filter(t => t.department === dept);
+function cardOf(id) {
+  return document.getElementById(id)?.closest(".stat-card") || null;
 }
 
-export function updateDashboardStats() {
-  const scope = statScope();
-  for (const card of STAT_CARDS) {
-    setStatCard(card.id, scope.filter(card.filter));
+function showCards(visibleIds) {
+  for (const id of ALL_CARD_IDS) {
+    const card = cardOf(id);
+    if (card) card.style.display = visibleIds.includes(id) ? "" : "none";
   }
 }
 
-function setStatCard(id, list) {
-  const value = document.getElementById(id);
-  if (!value) return;
-  value.textContent = list.length;
-  const card = value.closest(".stat-card");
+function setTooltip(card, title, entries) {
   if (!card) return;
   if (!card.querySelector(".stat-tip")) {
     card.insertAdjacentHTML(
@@ -437,21 +432,52 @@ function setStatCard(id, list) {
       `<button type="button" class="stat-more" aria-label="Xem thống kê chi tiết">⋯</button><div class="stat-tip" role="tooltip"></div>`
     );
   }
-  const hr = isHR();
-  const groups = new Map();
-  for (const t of list) {
-    const key = hr
-      ? (DemoStore.departmentName(t.department) || t.department || "Chưa phân bộ phận")
-      : (t.evaluatorName || "Chưa giao");
-    groups.set(key, (groups.get(key) || 0) + 1);
-  }
-  const rows = [...groups.entries()]
+  const list = entries
+    .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
     .map(([name, n]) => `<li><span>${html(name)}</span><b>${n}</b></li>`)
     .join("");
   card.querySelector(".stat-tip").innerHTML =
-    `<strong>${hr ? "Theo bộ phận" : "Theo người đánh giá"}</strong>` +
-    (rows ? `<ul>${rows}</ul>` : "<p>Chưa có phiếu</p>");
+    `<strong>${html(title)}</strong>` + (list ? `<ul>${list}</ul>` : "<p>Chưa có phiếu</p>");
+}
+
+export function updateDashboardStats() {
+  const role = state.authProfile?.role;
+  const hr = isHR();
+  const committee = role === "committee";
+  const supervisor = role === "supervisor";
+  const allowed = hr || supervisor || committee;
+  const grid = document.querySelector(".stats-grid");
+  if (grid) grid.style.display = allowed ? "" : "none";
+  if (!allowed) return;
+
+  const period = DemoStore.activePeriod();
+  const pid = period ? period.id : null;
+
+  if (committee) {
+    const members = DemoStore.listCommitteeStats(pid);
+    const pendingCard = cardOf("statPending");
+    showCards(["statPending"]);
+    const value = document.getElementById("statPending");
+    if (value) value.textContent = members.reduce((sum, m) => sum + m.pending, 0);
+    setTooltip(pendingCard, "Theo thành viên Tổ CTSV", members.map(m => [m.name || "Chưa rõ", m.pending]));
+    return;
+  }
+
+  showCards(ALL_CARD_IDS);
+  const dept = actorInfo().department;
+  const inScope = s => hr || s.department === dept;
+  const parents = DemoStore.listDeptStats(pid).filter(inScope);
+  const evaluators = hr ? [] : DemoStore.listDeptEvaluators(pid).filter(inScope);
+  for (const card of STAT_CARDS) {
+    const value = document.getElementById(card.id);
+    if (!value) continue;
+    value.textContent = parents.reduce((sum, s) => sum + card.value(s), 0);
+    const entries = hr
+      ? parents.map(s => [DemoStore.departmentName(s.department) || s.department || "Chưa phân bộ phận", card.value(s)])
+      : evaluators.map(s => [s.name || "Chưa giao", card.value(s)]);
+    setTooltip(cardOf(card.id), hr ? "Theo bộ phận" : "Theo người hướng dẫn", entries);
+  }
 }
 
 export function statCard(title, count, caption) {
