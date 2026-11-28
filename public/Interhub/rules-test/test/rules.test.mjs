@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { before, after, beforeEach, test } from "node:test";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc, deleteDoc } from "firebase/firestore";
 
 const RULES = readFileSync(new URL("../../data/firestore.rules", import.meta.url), "utf8");
 let env;
@@ -42,6 +42,8 @@ async function seed() {
     await ticket("EV-2026-11-I3", { evaluatorUid: null, evaluatorAssigned: true, status: "dang_thuc_hien", committeeUid: "com1" });
     await ticket("EV-2026-11-I4", { evaluatorUid: "mentor1", evaluatorAssigned: true, status: "cho_to_cong_tac", committeeUid: "com1" });
     await ticket("EV-2026-11-I5", { evaluatorUid: "mentor1", evaluatorAssigned: true, status: "da_chot", committeeUid: "com1", committeeScore: 8 });
+    // T6: chưa bắt đầu, chưa giao người đánh giá (TBP HD phân công)
+    await ticket("EV-2026-11-I6", { evaluatorUid: null, evaluatorAssigned: false, status: "chua_bat_dau", committeeUid: "com1" });
   });
 }
 
@@ -86,8 +88,9 @@ test("đăng ký rồi chưa xác minh email: tạo và đọc được hồ sơ
   await assertSucceeds(getDoc(ref(db, "users/unverified1")));
 });
 
-test("tài khoản chưa xác minh email không đọc được dữ liệu", async () => {
-  await assertFails(getDoc(ref(as("mentor1", "mentor1@test.vn", false), "departments/HD")));
+// Chế độ pilot: chưa bật xác minh email, tài khoản đã duyệt vẫn đọc được dữ liệu
+test("tài khoản đã duyệt nhưng chưa xác minh email vẫn đọc được danh mục (pilot)", async () => {
+  await assertSucceeds(getDoc(ref(as("mentor1", "mentor1@test.vn", false), "departments/HD")));
 });
 
 test("tài khoản chờ duyệt không đọc được danh mục bộ phận", async () => {
@@ -161,6 +164,27 @@ test("TBP trả phiếu về người hướng dẫn", async () => {
 
 test("TBP không đổi được người đánh giá của phiếu", async () => {
   await assertFails(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I2"), { status: "cho_to_cong_tac", evaluatorUid: "mentor2", updatedAt: "t1" }));
+});
+
+test("TBP phân công người đánh giá cho phiếu chưa bắt đầu của bộ phận mình", async () => {
+  await assertSucceeds(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I6"), { evaluatorUid: "mentor1", evaluatorName: "mentor1", evaluatorAssigned: true, updatedAt: "t1" }));
+});
+
+test("TBP khác bộ phận không phân công được phiếu", async () => {
+  await assertFails(updateDoc(ref(as("tbp2"), "tickets/EV-2026-11-I6"), { evaluatorUid: "mentor1", evaluatorAssigned: true, updatedAt: "t1" }));
+});
+
+test("TBP không đổi được người đánh giá của phiếu đã bắt đầu", async () => {
+  await assertFails(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1"), { evaluatorUid: null, evaluatorAssigned: true, updatedAt: "t1" }));
+});
+
+test("TBP phân công SVTT của bộ phận mình, TBP khác bộ phận thì không", async () => {
+  await assertSucceeds(updateDoc(ref(as("tbp1"), "interns/I1"), { evaluatorUid: "tbp1", evaluatorName: "tbp1", evaluatorAssigned: true, updatedAt: "t1" }));
+  await assertFails(updateDoc(ref(as("tbp2"), "interns/I1"), { evaluatorUid: "tbp2", evaluatorAssigned: true, updatedAt: "t1" }));
+});
+
+test("HR được xóa phiếu", async () => {
+  await assertSucceeds(deleteDoc(ref(as("hr1"), "tickets/EV-2026-11-I6")));
 });
 
 test("TBP tự đánh giá lưu điểm được", async () => {
