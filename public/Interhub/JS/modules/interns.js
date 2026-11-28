@@ -6,6 +6,7 @@
 import { announce } from "../components/messages.js";
 import { DemoStore, INTERN_COLUMNS } from "../db.js";
 import { ensureAdmin, ensureBusiness, refreshData, renderView } from "../layout.js";
+import { saveUserRoleRemote } from "../firestore-sync.js";
 import { NO_DEPT_ROLES, admin, state } from "../state.js";
 import { actorInfo, departmentLabel, escapeHtml, formatDate, html, isHR, parseViewDate, viewDate } from "../utils.js";
 
@@ -535,7 +536,18 @@ export async function handleDemoAction(action, button) {
       announce("Người hướng dẫn và Trưởng bộ phận phải chọn bộ phận.", "error");
       return true;
     }
-    report(DemoStore.updateMember(uid, { role, department }), "Đã cập nhật vai trò và bộ phận (mô phỏng).");
+    const result = DemoStore.updateMember(uid, { role, department });
+    if (!result.ok) {
+      announce(result.error, "error");
+      return true;
+    }
+    try {
+      await saveUserRoleRemote(uid, result.member.role, result.member.department);
+      announce("Đã cập nhật vai trò và bộ phận.", "success");
+    } catch (error) {
+      console.error("[InternHub] Không lưu được vai trò:", error);
+      announce("Không lưu được vai trò lên Firestore. Kiểm tra quyền Admin và Firestore Rules.", "error");
+    }
   }
 
   await refreshData();
