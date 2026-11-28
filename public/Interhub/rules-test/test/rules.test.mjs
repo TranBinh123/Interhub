@@ -170,6 +170,11 @@ test("TBP phân công người đánh giá cho phiếu chưa bắt đầu của 
   await assertSucceeds(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I6"), { evaluatorUid: "mentor1", evaluatorName: "mentor1", evaluatorAssigned: true, updatedAt: "t1" }));
 });
 
+test("TBP đọc được phiếu chưa bắt đầu của bộ phận mình (để phân công)", async () => {
+  await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I6")));
+  await assertFails(getDoc(ref(as("tbp2"), "tickets/EV-2026-11-I6")));
+});
+
 test("TBP khác bộ phận không phân công được phiếu", async () => {
   await assertFails(updateDoc(ref(as("tbp2"), "tickets/EV-2026-11-I6"), { evaluatorUid: "mentor1", evaluatorAssigned: true, updatedAt: "t1" }));
 });
