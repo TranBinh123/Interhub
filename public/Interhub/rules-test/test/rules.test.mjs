@@ -107,17 +107,18 @@ test("Admin kỹ thuật (đúng email) được đổi vai trò", async () => {
 });
 
 // ---------- Phiếu: đọc ----------
-test("người hướng dẫn đọc được phiếu của mình, không đọc được phiếu của người khác", async () => {
+test("người hướng dẫn đọc được phiếu của mình và phiếu cùng bộ phận (để xem số liệu tổng quan)", async () => {
   await assertSucceeds(getDoc(ref(as("mentor1"), "tickets/EV-2026-11-I1")));
-  await assertFails(getDoc(ref(as("mentor2"), "tickets/EV-2026-11-I1")));
+  await assertSucceeds(getDoc(ref(as("mentor2"), "tickets/EV-2026-11-I1")));
 });
 
 test("TBP đọc được phiếu chờ duyệt của bộ phận mình", async () => {
   await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I2")));
 });
 
-test("TBP không đọc được phiếu đang do người hướng dẫn làm", async () => {
-  await assertFails(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1")));
+test("TBP đọc được phiếu đang do người hướng dẫn làm trong bộ phận mình (chỉ xem số liệu)", async () => {
+  await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1")));
+  await assertFails(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1"), { scores: SCORES, updatedAt: "t1" }));
 });
 
 test("TBP khác bộ phận không đọc được phiếu chờ duyệt", async () => {
