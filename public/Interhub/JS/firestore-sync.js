@@ -25,6 +25,7 @@ import {
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { applyRemoteCollection, setPersistHook } from "./demo-store.js";
+import { announce } from "./components/messages.js";
 
 // key trong kho mô phỏng → cấu hình đồng bộ
 // toDoc: chuyển giá trị trong kho thành nội dung document (mặc định: giữ nguyên)
@@ -145,7 +146,15 @@ function onWrite(prev, next) {
     .then(
       rejected => {
         lastError = rejected.length ? friendlyError(rejected[0].error) : "";
-        if (rejected.length) console.error("[InternHub] Thay đổi bị từ chối:", rejected);
+        if (rejected.length) {
+          console.error("[InternHub] Thay đổi bị từ chối:", rejected);
+          // Báo ngay cho người dùng, không để thay đổi chỉ nằm trên máy
+          try {
+            announce(`${lastError} (${rejected.length} thay đổi chưa lưu)`, "error");
+          } catch (error) {
+            // không có vùng thông báo trên trang này
+          }
+        }
       },
       error => {
         lastError = friendlyError(error);
@@ -205,7 +214,8 @@ export async function loadTicketsFromFirestore(profile, uid) {
   } else if (role === "supervisor" && dept) {
     queries = [
       query(col, where("department", "==", dept), where("status", "==", "cho_truong_bo_phan")),
-      query(col, where("department", "==", dept), where("evaluatorAssigned", "==", true), where("evaluatorUid", "==", null))
+      query(col, where("department", "==", dept), where("evaluatorAssigned", "==", true), where("evaluatorUid", "==", null)),
+      query(col, where("department", "==", dept), where("status", "==", "chua_bat_dau"))
     ];
   } else if (role === "committee") {
     queries = [query(col, where("committeeUid", "==", uid))];
