@@ -166,14 +166,13 @@ service cloud.firestore {
     // ============================================
     match /tickets/{ticketId} {
       // Đọc
+      // Đọc: HR/Admin xem tất cả. Người hướng dẫn và TBP xem tất cả phiếu của bộ phận mình
+      // (chỉ đọc để tính số liệu tổng quan; việc ghi vẫn theo quy tắc bên dưới).
+      // Tổ CTSV xem phiếu được giao.
       allow read: if isHRorAdmin()
-        || (isMentor() && resource.data.evaluatorUid == request.auth.uid)
-        || (isCommittee() && resource.data.committeeUid == request.auth.uid)
-        || (isSupervisor() && resource.data.department == myDept() && (
-              resource.data.status == 'cho_truong_bo_phan'
-              || resource.data.status == 'chua_bat_dau'
-              || (resource.data.get('evaluatorUid', null) == null && resource.data.get('evaluatorAssigned', false) == true)
-            ));
+        || (isMentor() && resource.data.department == myDept())
+        || (isSupervisor() && resource.data.department == myDept())
+        || (isCommittee() && resource.data.committeeUid == request.auth.uid);
 
       // Tạo phiếu: khi mở kỳ (HR/Admin)
       allow create: if isHRorAdmin();
