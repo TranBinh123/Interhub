@@ -1,6 +1,6 @@
-/* ===== Chấm công: sửa hiển thị khung chi tiết (dán vào cuối css/app.css) ===== */
+/* ===== Chấm công: sửa hiển thị khung chi tiết (thay khối ts-fix cũ ở cuối css/app.css) ===== */
 
-/* Bỏ dòng "ngày đang chọn" đã được xóa khỏi giao diện; ô chấm gọn hơn để cả tháng nằm trong khung */
+/* Ô chấm gọn hơn để cả tháng nằm trong khung */
 .ts-calendar {
   gap: 7px;
 }
@@ -9,13 +9,13 @@
   min-height: 74px;
 }
 
-/* Hai tuần cuối: bảng ký hiệu mở lên trên ô, không bị khung cắt ở đáy */
-.ts-calendar-day:nth-last-child(-n+14) .ts-code-menu {
+/* Bảng ký hiệu luôn mở lên trên ô (không còn mở xuống dưới) */
+.ts-calendar-day .ts-code-menu {
   top: auto;
   bottom: 28px;
 }
 
-.ts-calendar-day:nth-last-child(-n+14):has(.ts-code-menu) {
+.ts-calendar-day:has(.ts-code-menu) {
   z-index: 30;
 }
 
