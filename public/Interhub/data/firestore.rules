@@ -10,8 +10,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ---------- Hàm dùng chung ----------
+    // Tạm tắt xác minh email cho giai đoạn pilot.
+    // Khi bật lại: thay bằng  request.auth != null && request.auth.token.email_verified == true
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null;
     }
 
     // Admin kỹ thuật: đúng email đã xác minh (không phụ thuộc document users)
@@ -135,6 +137,12 @@ service cloud.firestore {
         || (isSupervisor() && resource.data.department == myDept())
         || (isMentor() && resource.data.evaluatorUid == request.auth.uid);
 
+      // TBP phân công người đánh giá cho SVTT của bộ phận mình (tự đánh giá hoặc giao người hướng dẫn cùng bộ phận)
+      allow update: if isSupervisor()
+        && resource.data.department == myDept()
+        && changedKeys().hasOnly(['evaluatorUid', 'evaluatorName', 'evaluatorAssigned', 'evaluatorBy', 'evaluatorAt', 'updatedAt'])
+        && request.resource.data.evaluatorAssigned == true;
+
       // HR/Admin quản lý hồ sơ SVTT
       allow create, delete: if isHRorAdmin();
       allow update: if isHRorAdmin();
@@ -196,6 +204,13 @@ service cloud.firestore {
         && editableStatus(resource.data.status)
         && changedKeys().hasOnly(['scores', 'strengths', 'improvements', 'status', 'sendCount', 'returnReason', 'history', 'updatedAt'])
         && request.resource.data.status in ['dang_thuc_hien', 'cho_to_cong_tac'];
+
+      // TBP phân công người đánh giá cho phiếu CHƯA BẮT ĐẦU của bộ phận mình
+      allow update: if isSupervisor()
+        && resource.data.department == myDept()
+        && resource.data.status == 'chua_bat_dau'
+        && changedKeys().hasOnly(['evaluatorUid', 'evaluatorName', 'evaluatorAssigned', 'history', 'updatedAt'])
+        && request.resource.data.evaluatorAssigned == true;
 
       // Tổ CTSV: nhập hai ô điểm, lý do, và chốt (khi phiếu đang ở bước Tổ)
       allow update: if isCommittee()
