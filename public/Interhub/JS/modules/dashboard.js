@@ -213,6 +213,7 @@ export function loadDashboardData() {
   if (isHR()) {
     applyHrLayout();
     renderHrAll();
+    updateDashboardStats();
     return;
   }
   const actor = actorInfo();
@@ -400,11 +401,57 @@ export function renderTodo(period, actor) {
   }
 }
 
+// Ba thẻ tổng quan: HR thấy tất cả bộ phận; TBP và người hướng dẫn thấy cả bộ phận mình.
+// Rê chuột (hoặc bấm ⋯) để xem chi tiết: HR theo bộ phận, các vai trò khác theo người đánh giá.
+const STAT_CARDS = [
+  { id: "statPending", filter: t => t.status !== STATUS.FINALIZED },
+  { id: "statFinalized", filter: t => t.status === STATUS.FINALIZED },
+  { id: "statTotal", filter: () => true }
+];
+
+function statScope() {
+  const period = DemoStore.activePeriod();
+  if (!period) return [];
+  const all = DemoStore.listAllTickets(period.id);
+  if (isHR()) return all;
+  const dept = actorInfo().department;
+  return all.filter(t => t.department === dept);
+}
+
 export function updateDashboardStats() {
-  const s = DemoStore.stats(state.tickets);
-  document.getElementById("statPending").textContent = s.pending;
-  document.getElementById("statFinalized").textContent = s.finalized;
-  document.getElementById("statTotal").textContent = s.total;
+  const scope = statScope();
+  for (const card of STAT_CARDS) {
+    setStatCard(card.id, scope.filter(card.filter));
+  }
+}
+
+function setStatCard(id, list) {
+  const value = document.getElementById(id);
+  if (!value) return;
+  value.textContent = list.length;
+  const card = value.closest(".stat-card");
+  if (!card) return;
+  if (!card.querySelector(".stat-tip")) {
+    card.insertAdjacentHTML(
+      "beforeend",
+      `<button type="button" class="stat-more" aria-label="Xem thống kê chi tiết">⋯</button><div class="stat-tip" role="tooltip"></div>`
+    );
+  }
+  const hr = isHR();
+  const groups = new Map();
+  for (const t of list) {
+    const key = hr
+      ? (DemoStore.departmentName(t.department) || t.department || "Chưa phân bộ phận")
+      : (t.evaluatorName || "Chưa giao");
+    groups.set(key, (groups.get(key) || 0) + 1);
+  }
+  const rows = [...groups.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, n]) => `<li><span>${html(name)}</span><b>${n}</b></li>`)
+    .join("");
+  card.querySelector(".stat-tip").innerHTML =
+    `<strong>${hr ? "Theo bộ phận" : "Theo người đánh giá"}</strong>` +
+    (rows ? `<ul>${rows}</ul>` : "<p>Chưa có phiếu</p>");
 }
 
 export function statCard(title, count, caption) {
