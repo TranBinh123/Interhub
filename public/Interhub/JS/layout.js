@@ -9,7 +9,7 @@ import { setupSidebar } from "./components/sidebar.js";
 import { applyPageHeader, setupTopbar } from "./components/topbar.js";
 import { DemoStore, firestore } from "./db.js";
 import { applyRemoteCollection } from "./demo-store.js";
-import { loadInternsFromFirestore, loadPeriodsFromFirestore } from "./firestore-sync.js";
+import { loadInternsFromFirestore, loadPeriodsFromFirestore, saveUserRoleRemote } from "./firestore-sync.js";
 import { COLLECTIONS } from "./firebase-config.js";
 import { collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { handleAssignChange, handleAssignClick, renderAssignments } from "./modules/assignments.js";
@@ -405,6 +405,7 @@ export async function handleAction(event) {
       if (!NO_DEPT_ROLES.includes(role)) {
         const result = DemoStore.updateMember(userId, { role, department: deptCode });
         if (!result.ok) throw new Error(result.error);
+        await saveUserRoleRemote(userId, result.member.role, result.member.department);
       }
 
       announce("Đã duyệt tài khoản và gán vai trò.");
