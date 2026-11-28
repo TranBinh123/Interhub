@@ -24,7 +24,7 @@ import {
   writeBatch,
   updateDoc
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
-import { applyRemoteCollection, setPersistHook } from "./demo-store.js";
+import { applyRemoteCollection, setPersistHook, syncMembers } from "./demo-store.js";
 import { announce } from "./components/messages.js";
 
 // key trong kho mô phỏng → cấu hình đồng bộ
@@ -269,6 +269,17 @@ export async function syncAllFromServer(profile, uid) {
       console.error(`[InternHub] Không tải được ${label} từ Firestore:`, error);
     }
   };
+  // Danh sách tài khoản đã duyệt (người hướng dẫn, TBP, Tổ CTSV) để chọn khi phân công.
+  // Rules cho phép HR, Admin và TBP đọc danh sách này; vai trò khác bỏ qua.
+  await step("danh sách tài khoản", async () => {
+    const role = profile?.role;
+    const isAdmin = role === "admin" || profile?.adminGranted === true;
+    if (!(isAdmin || role === "hr" || role === "supervisor")) return;
+    const snapshot = await getDocs(collection(db, "users"));
+    const users = [];
+    snapshot.forEach(item => users.push({ id: item.id, ...item.data() }));
+    syncMembers(users);
+  });
   await step("SVTT", async () => {
     const interns = await loadInternsFromFirestore(profile, uid);
     if (interns) applyRemoteCollection("interns", interns);

@@ -955,6 +955,9 @@ export function syncMembers(users) {
     if (existing) {
       existing.email = u.email || existing.email;
       existing.fullName = u.fullName || existing.fullName;
+      // Vai trò và bộ phận theo Firestore (không giữ bản cũ trên máy)
+      existing.role = u.role;
+      existing.department = u.department || "";
     } else {
       state.members[uid] = {
         uid,
