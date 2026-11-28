@@ -332,11 +332,15 @@ function write(state) {
   return saved;
 }
 
-// Thay danh sách SVTT trong trình duyệt bằng dữ liệu đọc từ Firestore (không gửi ngược lên)
-export function applyRemoteInterns(interns) {
+// Thay một nhóm dữ liệu (interns, periods…) trong trình duyệt bằng dữ liệu đọc từ Firestore (không gửi ngược lên)
+export function applyRemoteCollection(key, map) {
   const state = read();
-  state.interns = interns;
+  state[key] = map;
   writeLocal(state);
+}
+
+export function applyRemoteInterns(interns) {
+  applyRemoteCollection("interns", interns);
 }
 
 const STORAGE_FAIL = "Không lưu được dữ liệu trên trình duyệt này (bộ nhớ đầy hoặc đang chặn lưu trữ), nên thao tác chưa được ghi nhận. Hãy mở lại bằng cửa sổ trình duyệt thông thường rồi thử lại.";

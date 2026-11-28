@@ -8,8 +8,8 @@ import { announce, showDemoBanner, showLoading } from "./components/messages.js"
 import { setupSidebar } from "./components/sidebar.js";
 import { applyPageHeader, setupTopbar } from "./components/topbar.js";
 import { DemoStore, firestore } from "./db.js";
-import { applyRemoteInterns } from "./demo-store.js";
-import { loadInternsFromFirestore } from "./firestore-sync.js";
+import { applyRemoteCollection } from "./demo-store.js";
+import { loadInternsFromFirestore, loadPeriodsFromFirestore } from "./firestore-sync.js";
 import { COLLECTIONS } from "./firebase-config.js";
 import { collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { handleAssignChange, handleAssignClick, renderAssignments } from "./modules/assignments.js";
@@ -107,16 +107,24 @@ export function renderActiveView(viewName) {
   if (viewName === "reports") renderReportsView();
 }
 
-// Đọc SVTT từ Firestore cho mọi vai trò được xem (không dùng refreshData vì hàm đó chỉ dành cho bảng quản trị)
+// Đọc dữ liệu dùng chung từ Firestore (SVTT theo quyền, kỳ đánh giá) cho mọi vai trò.
+// Không dùng refreshData vì hàm đó chỉ dành cho bảng quản trị.
 export async function syncInternsFromServer() {
+  let ok = true;
   try {
-    const remoteInterns = await loadInternsFromFirestore(state.authProfile, state.currentUser?.uid);
-    if (remoteInterns) applyRemoteInterns(remoteInterns);
-    return true;
+    const interns = await loadInternsFromFirestore(state.authProfile, state.currentUser?.uid);
+    if (interns) applyRemoteCollection("interns", interns);
   } catch (error) {
+    ok = false;
     console.error("[InternHub] Không tải được SVTT từ Firestore:", error);
-    return false;
   }
+  try {
+    applyRemoteCollection("periods", await loadPeriodsFromFirestore());
+  } catch (error) {
+    ok = false;
+    console.error("[InternHub] Không tải được kỳ đánh giá từ Firestore:", error);
+  }
+  return ok;
 }
 
 export async function refreshAll() {

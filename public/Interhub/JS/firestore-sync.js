@@ -1,12 +1,15 @@
 // ============================================
-// firestore-sync.js — Đồng bộ SVTT (collection `interns`) với Firestore
+// firestore-sync.js — Đồng bộ dữ liệu dùng chung với Firestore
 // ============================================
-// Giai đoạn 2, bước 1: chỉ SVTT. Kỳ, phiếu, phòng ban và Tổ CTSV vẫn lưu trên trình duyệt.
+// Đang đồng bộ:
+//   interns  — SVTT (đọc theo quyền từng vai trò; ghi theo Rules)
+//   periods  — kỳ đánh giá (mọi tài khoản đã duyệt đọc; chỉ HR/Admin ghi)
+// Chưa đồng bộ: tickets (phiếu), departments, school_committees.
 //
-// Đọc: khi tải trang, layout.js gọi loadInternsFromFirestore() và đưa kết quả vào kho mô phỏng.
-//      Firestore Rules tự giới hạn: HR/Admin đọc tất cả; người hướng dẫn và TBP chỉ đọc phần được giao.
-// Ghi: mỗi lần demo-store ghi dữ liệu, hook so sánh bản trước và bản sau, rồi chỉ gửi các SVTT đã đổi.
-//      Các lượt ghi được xếp hàng để không chèn lên nhau.
+// Đọc: layout.js gọi loadInternsFromFirestore() và loadPeriodsFromFirestore() khi mở trang,
+//      rồi đưa kết quả vào kho mô phỏng (applyRemoteCollection).
+// Ghi: mỗi lần demo-store ghi dữ liệu, hook so sánh bản trước và bản sau,
+//      chỉ gửi các document đã đổi. Các lượt ghi được xếp hàng để không chèn lên nhau.
 
 import "./auth.js"; // khởi tạo Firebase app trước khi gọi getFirestore()
 import {
@@ -20,7 +23,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { setPersistHook } from "./demo-store.js";
 
-const INTERNS = "interns";
+// key trong kho mô phỏng → tên collection trên Firestore
+const SYNCED = {
+  interns: "interns",
+  periods: "periods"
+};
+
 const BATCH_LIMIT = 400; // Firestore cho tối đa 500 thao tác mỗi batch
 
 const db = getFirestore();
@@ -52,16 +60,16 @@ function validId(id) {
   return typeof id === "string" && id.length > 0 && !id.includes("/");
 }
 
-// Danh sách thao tác cần gửi: SVTT mới hoặc đổi là set, SVTT bị xóa là delete
-function diffInterns(prev, next) {
-  const before = prev?.interns || {};
-  const after = next?.interns || {};
+// Danh sách thao tác: document mới hoặc đổi là set, document bị xóa là delete
+function diffCollection(key, prev, next) {
+  const before = prev?.[key] || {};
+  const after = next?.[key] || {};
   const ops = [];
   for (const id of Object.keys(after)) {
-    if (!sameData(before[id], after[id])) ops.push({ id, data: after[id] });
+    if (!sameData(before[id], after[id])) ops.push({ col: SYNCED[key], id, data: after[id] });
   }
   for (const id of Object.keys(before)) {
-    if (!(id in after)) ops.push({ id, remove: true });
+    if (!(id in after)) ops.push({ col: SYNCED[key], id, remove: true });
   }
   return ops;
 }
@@ -70,8 +78,8 @@ async function commit(ops) {
   for (let start = 0; start < ops.length; start += BATCH_LIMIT) {
     const batch = writeBatch(db);
     for (const op of ops.slice(start, start + BATCH_LIMIT)) {
-      if (!validId(op.id)) throw new Error(`Mã SV không hợp lệ để lưu: "${op.id}"`);
-      const ref = doc(db, INTERNS, op.id);
+      if (!validId(op.id)) throw new Error(`Mã không hợp lệ để lưu: "${op.id}"`);
+      const ref = doc(db, op.col, op.id);
       if (op.remove) batch.delete(ref);
       else batch.set(ref, plain(op.data));
     }
@@ -81,13 +89,13 @@ async function commit(ops) {
 
 function friendlyError(error) {
   if (error?.code === "permission-denied") {
-    return "Tài khoản này không có quyền lưu thay đổi SVTT. Chỉ HR và Admin được sửa hồ sơ SVTT; người hướng dẫn chỉ lưu chấm công của SVTT được giao.";
+    return "Tài khoản này không có quyền lưu thay đổi này. Chỉ HR và Admin được sửa SVTT và kỳ đánh giá; người hướng dẫn chỉ lưu chấm công của SVTT được giao.";
   }
-  return `Không lưu được SVTT lên Firestore: ${error?.message || error}`;
+  return `Không lưu được dữ liệu lên Firestore: ${error?.message || error}`;
 }
 
 function onWrite(prev, next) {
-  const ops = diffInterns(prev, next);
+  const ops = Object.keys(SYNCED).flatMap(key => diffCollection(key, prev, next));
   if (!ops.length) return;
   queue = queue
     .then(() => commit(ops))
@@ -118,7 +126,7 @@ export async function loadInternsFromFirestore(profile, uid) {
   await waitForSync();
   if (!profile || !uid) return null;
 
-  const col = collection(db, INTERNS);
+  const col = collection(db, SYNCED.interns);
   const role = profile.role;
   const isAdmin = role === "admin" || profile.adminGranted === true;
 
@@ -138,4 +146,15 @@ export async function loadInternsFromFirestore(profile, uid) {
     interns[item.id] = item.data();
   });
   return interns;
+}
+
+// Đọc toàn bộ kỳ đánh giá (mọi tài khoản đã duyệt được đọc)
+export async function loadPeriodsFromFirestore() {
+  await waitForSync();
+  const snapshot = await getDocs(collection(db, SYNCED.periods));
+  const periods = {};
+  snapshot.forEach(item => {
+    periods[item.id] = item.data();
+  });
+  return periods;
 }
