@@ -347,19 +347,6 @@ function renderTimesheetDetail(ticket) {
     </div>
 
 
-    ${
-      selectedDay
-        ? `
-          <div class="ts-selected-info">
-            Ngày đang chọn:
-            <strong>${WEEKDAYS[selectedDay.weekday]}, ${formatShortDate(selectedDay.date)}</strong>
-            <span>·</span>
-            Trạng thái:
-            <strong>${escapeHtml(attendanceCodeLabel(selectedDay.code))}</strong>
-          </div>
-        `
-        : ""
-    }
     </div>
   `;
 }
