@@ -24,6 +24,7 @@ async function seed() {
     await user("mentor1", { role: "mentor", department: "HD" });
     await user("mentor2", { role: "mentor", department: "HD" });
     await user("com1", { role: "committee", department: "" });
+    await user("com2", { role: "committee", department: "" });
     await setDoc(doc(db, "users", "pending1"), { uid: "pending1", email: "pending1@test.vn", fullName: "pending1", status: "pending", isActive: false });
 
     await setDoc(doc(db, "departments", "HD"), { code: "HD", name: "Hành chính" });
@@ -44,6 +45,17 @@ async function seed() {
     await ticket("EV-2026-11-I5", { evaluatorUid: "mentor1", evaluatorAssigned: true, status: "da_chot", committeeUid: "com1", committeeScore: 8 });
     // T6: chưa bắt đầu, chưa giao người đánh giá (TBP HD phân công)
     await ticket("EV-2026-11-I6", { evaluatorUid: null, evaluatorAssigned: false, status: "chua_bat_dau", committeeUid: "com1" });
+
+    // Số liệu tổng quan: HD 6 phiếu, 1 đã chốt; CT 2 phiếu, chưa chốt
+    const stats = (id, o) => setDoc(doc(db, "dept_stats", id), { periodId: "EV-2026-11", ...o, total: o.total, finalized: o.finalized, updatedAt: "t0" });
+    await stats("EV-2026-11__HD", { department: "HD", total: 6, finalized: 1 });
+    await stats("EV-2026-11__CT", { department: "CT", total: 2, finalized: 0 });
+    // Số theo người đánh giá trong bộ phận HD
+    const evalStats = (key, o) => setDoc(doc(db, "dept_stats", "EV-2026-11__HD", "evaluators", key), { periodId: "EV-2026-11", department: "HD", name: key, ...o, updatedAt: "t0" });
+    await evalStats("mentor1", { total: 3, finalized: 1 });
+    await evalStats("_tbp", { total: 3, finalized: 0 });
+    // Tổ CTSV: com1 còn 3 phiếu chưa chốt
+    await setDoc(doc(db, "committee_stats", "EV-2026-11__com1"), { periodId: "EV-2026-11", committeeUid: "com1", name: "com1", pending: 3, updatedAt: "t0" });
   });
 }
 
@@ -107,18 +119,84 @@ test("Admin kỹ thuật (đúng email) được đổi vai trò", async () => {
 });
 
 // ---------- Phiếu: đọc ----------
-test("người hướng dẫn đọc được phiếu của mình và phiếu cùng bộ phận (để xem số liệu tổng quan)", async () => {
+test("người hướng dẫn đọc được phiếu của mình, không đọc được phiếu của người khác cùng bộ phận", async () => {
   await assertSucceeds(getDoc(ref(as("mentor1"), "tickets/EV-2026-11-I1")));
-  await assertSucceeds(getDoc(ref(as("mentor2"), "tickets/EV-2026-11-I1")));
+  await assertFails(getDoc(ref(as("mentor2"), "tickets/EV-2026-11-I1")));
 });
 
 test("TBP đọc được phiếu chờ duyệt của bộ phận mình", async () => {
   await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I2")));
 });
 
-test("TBP đọc được phiếu đang do người hướng dẫn làm trong bộ phận mình (chỉ xem số liệu)", async () => {
-  await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1")));
+test("TBP không đọc được phiếu đang do người hướng dẫn làm (số liệu lấy từ dept_stats)", async () => {
+  await assertFails(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1")));
   await assertFails(updateDoc(ref(as("tbp1"), "tickets/EV-2026-11-I1"), { scores: SCORES, updatedAt: "t1" }));
+});
+
+// ---------- Số liệu tổng quan (dept_stats) ----------
+test("TBP đọc được số liệu bộ phận mình, không đọc được bộ phận khác", async () => {
+  await assertSucceeds(getDoc(ref(as("tbp1"), "dept_stats/EV-2026-11__HD")));
+  await assertFails(getDoc(ref(as("tbp2"), "dept_stats/EV-2026-11__HD")));
+});
+
+test("người hướng dẫn không đọc được số liệu bộ phận", async () => {
+  await assertFails(getDoc(ref(as("mentor1"), "dept_stats/EV-2026-11__HD")));
+  await assertFails(getDoc(ref(as("mentor1"), "dept_stats/EV-2026-11__CT")));
+});
+
+test("TBP đọc được số theo người đánh giá trong bộ phận mình; người hướng dẫn và TBP khác thì không", async () => {
+  await assertSucceeds(getDoc(ref(as("tbp1"), "dept_stats/EV-2026-11__HD/evaluators/mentor1")));
+  await assertFails(getDoc(ref(as("mentor1"), "dept_stats/EV-2026-11__HD/evaluators/mentor1")));
+  await assertFails(getDoc(ref(as("tbp2"), "dept_stats/EV-2026-11__HD/evaluators/mentor1")));
+});
+
+test("TBP không ghi được số theo người đánh giá", async () => {
+  await assertFails(updateDoc(ref(as("tbp1"), "dept_stats/EV-2026-11__HD/evaluators/mentor1"), { finalized: 2, updatedAt: "t1" }));
+});
+
+// ---------- Số chưa chốt của Tổ CTSV (committee_stats) ----------
+test("thành viên Tổ CTSV đọc được số chưa chốt của cả Tổ; người hướng dẫn và TBP thì không", async () => {
+  await assertSucceeds(getDoc(ref(as("com2"), "committee_stats/EV-2026-11__com1")));
+  await assertFails(getDoc(ref(as("mentor1"), "committee_stats/EV-2026-11__com1")));
+  await assertFails(getDoc(ref(as("tbp1"), "committee_stats/EV-2026-11__com1")));
+});
+
+test("thành viên Tổ CTSV chốt phiếu của mình được giảm số chưa chốt đúng 1", async () => {
+  await assertSucceeds(updateDoc(ref(as("com1"), "committee_stats/EV-2026-11__com1"), { pending: 2, updatedAt: "t1" }));
+  await assertFails(updateDoc(ref(as("com1"), "committee_stats/EV-2026-11__com1"), { pending: 0, updatedAt: "t1" }));
+});
+
+test("thành viên Tổ CTSV khác không giảm được số chưa chốt của người khác", async () => {
+  await assertFails(updateDoc(ref(as("com2"), "committee_stats/EV-2026-11__com1"), { pending: 2, updatedAt: "t1" }));
+});
+
+test("Tổ CTSV chốt phiếu được tăng số đã chốt của người đánh giá đúng 1, không tăng quá", async () => {
+  await assertSucceeds(updateDoc(ref(as("com1"), "dept_stats/EV-2026-11__HD/evaluators/mentor1"), { finalized: 2, updatedAt: "t1" }));
+  await assertFails(updateDoc(ref(as("com1"), "dept_stats/EV-2026-11__HD/evaluators/mentor1"), { finalized: 4, updatedAt: "t1" }));
+});
+
+test("HR đọc được số liệu mọi bộ phận; tài khoản chờ duyệt không đọc được", async () => {
+  await assertSucceeds(getDoc(ref(as("hr1"), "dept_stats/EV-2026-11__CT")));
+  await assertFails(getDoc(ref(as("pending1"), "dept_stats/EV-2026-11__HD")));
+});
+
+test("người hướng dẫn và TBP không ghi được số liệu bộ phận", async () => {
+  await assertFails(updateDoc(ref(as("mentor1"), "dept_stats/EV-2026-11__HD"), { finalized: 2, updatedAt: "t1" }));
+  await assertFails(updateDoc(ref(as("tbp1"), "dept_stats/EV-2026-11__HD"), { finalized: 2, updatedAt: "t1" }));
+});
+
+test("Tổ CTSV chốt phiếu được tăng số đã chốt đúng 1", async () => {
+  await assertSucceeds(updateDoc(ref(as("com1"), "dept_stats/EV-2026-11__HD"), { finalized: 2, updatedAt: "t1" }));
+});
+
+test("Tổ CTSV không tăng số đã chốt quá 1, không sửa được tổng phiếu", async () => {
+  await assertFails(updateDoc(ref(as("com1"), "dept_stats/EV-2026-11__HD"), { finalized: 3, updatedAt: "t1" }));
+  await assertFails(updateDoc(ref(as("com1"), "dept_stats/EV-2026-11__HD"), { finalized: 2, total: 9, updatedAt: "t1" }));
+});
+
+test("HR tính lại được số liệu bộ phận", async () => {
+  await assertSucceeds(setDoc(ref(as("hr1"), "dept_stats/EV-2026-11__HD"), { periodId: "EV-2026-11", department: "HD", total: 7, finalized: 2, updatedAt: "t1" }));
+  await assertSucceeds(deleteDoc(ref(as("hr1"), "dept_stats/EV-2026-11__CT")));
 });
 
 test("TBP khác bộ phận không đọc được phiếu chờ duyệt", async () => {
