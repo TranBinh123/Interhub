@@ -487,6 +487,7 @@
 
   <script type="module">
     import { Auth } from "./JS/auth.js";
+    import { syncAllFromServer } from "./JS/firestore-sync.js";
     import {
       DemoStore, ITEMS, PARTS, STATUS, STATUS_LABEL,
       SCORE_MIN, SCORE_MAX, SCORE_STEP, DEMO_BANNER,
@@ -559,6 +560,8 @@
         department: profile.department
       };
 
+      // Phiếu và dữ liệu liên quan lấy từ Firestore trước khi hiển thị
+      await syncAllFromServer(profile, user.uid);
       loadTicket();
     }
 

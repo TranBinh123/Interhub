@@ -170,6 +170,7 @@
 
   <script type="module">
     import { Auth } from "./JS/auth.js";
+    import { syncAllFromServer } from "./JS/firestore-sync.js";
     import {
       DemoStore, ITEMS, PARTS, STATUS, STATUS_LABEL, partScore, scoreSummary, formatDateTime
     } from "./JS/demo-store.js";
@@ -241,6 +242,7 @@
         return;
       }
       profile = DemoStore.effectiveProfile(user.uid, profile);
+      await syncAllFromServer(profile, user.uid);
 
       const actor = {
         uid: user.uid,
