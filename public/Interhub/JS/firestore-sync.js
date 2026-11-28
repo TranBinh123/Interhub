@@ -53,20 +53,9 @@ function plain(value) {
   return JSON.parse(JSON.stringify(value ?? null));
 }
 
-// So sánh không phụ thuộc thứ tự khóa
-function stable(value) {
-  if (Array.isArray(value)) return value.map(stable);
-  if (value && typeof value === "object") {
-    return Object.keys(value).sort().reduce((out, key) => {
-      out[key] = stable(value[key]);
-      return out;
-    }, {});
-  }
-  return value;
-}
-
-function sameData(a, b) {
-  return JSON.stringify(stable(plain(a))) === JSON.stringify(stable(plain(b)));
+// So sánh nhanh: dữ liệu trong kho đều được tạo và ghi theo cùng một cách nên thứ tự khóa ổn định
+function jsonOf(value) {
+  return value === undefined ? "" : JSON.stringify(value);
 }
 
 function validId(id) {
@@ -90,7 +79,7 @@ function diffCollection(key, prev, next) {
   const toDoc = cfg.toDoc || ((id, value) => value);
   const ops = [];
   for (const id of Object.keys(after)) {
-    if (!sameData(toDoc(id, before[id]), toDoc(id, after[id]))) {
+    if (jsonOf(toDoc(id, before[id])) !== jsonOf(toDoc(id, after[id]))) {
       ops.push({ col: cfg.col, id, data: toDoc(id, after[id]) });
     }
   }
