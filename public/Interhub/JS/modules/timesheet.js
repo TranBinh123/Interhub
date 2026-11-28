@@ -349,6 +349,25 @@ function renderTimesheetDetail(ticket) {
 
     </div>
   `;
+  positionCodeMenus(panel);
+}
+
+// Bảng ký hiệu đặt cố định theo màn hình, luôn nằm phía trên ô (xuống dưới nếu không đủ chỗ).
+// Vì vậy không bị khung chi tiết cắt hay sinh thanh cuộn.
+function positionCodeMenus(panel) {
+  panel.querySelectorAll(".ts-calendar-day .ts-code-menu").forEach(menu => {
+    const cell = menu.parentElement;
+    const rect = cell.getBoundingClientRect();
+    menu.style.position = "fixed";
+    menu.style.right = "auto";
+    menu.style.bottom = "auto";
+    menu.style.zIndex = "70";
+    let top = rect.top - menu.offsetHeight - 6;
+    if (top < 8) top = rect.bottom + 6;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8));
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
+  });
 }
 
 // ============================================
