@@ -215,7 +215,25 @@ function seedOfficialDepartments(state) {
   }
 }
 
+// Bộ nhớ đệm đọc: chỉ phân tích lại JSON khi chuỗi lưu trong localStorage thay đổi
+const readMemo = { raw: undefined, value: null };
+
 function read() {
+  let raw = null;
+  try {
+    const legacy = !localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(legacy ? LEGACY_KEY : STORAGE_KEY);
+  } catch (error) {
+    raw = null;
+  }
+  if (readMemo.value && readMemo.raw === raw) return readMemo.value;
+  const value = readFresh();
+  readMemo.raw = raw;
+  readMemo.value = value;
+  return value;
+}
+
+function readFresh() {
   try {
     const legacy = !localStorage.getItem(STORAGE_KEY);
     const raw = localStorage.getItem(legacy ? LEGACY_KEY : STORAGE_KEY);
@@ -313,6 +331,7 @@ function readRaw() {
 }
 
 function writeLocal(state) {
+  readMemo.raw = undefined; // dữ liệu đã đổi: lần đọc sau phân tích lại
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return true;

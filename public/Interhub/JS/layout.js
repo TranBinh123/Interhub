@@ -19,13 +19,15 @@ import { handleDemoAction, handleFileChange, renderDepartments, renderFollowUp, 
 import { renderAdminPeriods, renderPeriods } from "./modules/periods.js";
 import { renderReportsView } from "./modules/reports.js";
 import { renderTimesheetView } from "./modules/timesheet.js";
-import { ADMIN_EMAIL, ASSIGNABLE_ROLES, NO_DEPT_ROLES, admin, state } from "./state.js";
+import { ADMIN_EMAIL, ASSIGNABLE_ROLES, NO_DEPT_ROLES, admin, restoreUiState, saveUiState, state } from "./state.js";
 import { html, isHR, normalizeEmail } from "./utils.js";
 
 // Khung ứng dụng (app.html): khởi tạo, ghép sidebar/topbar, chuyển view.
 // Phần khung trang quản trị (admin.html) nằm ở nửa dưới của file này.
 export async function initApp() {
   showDemoBanner();
+  // Mục đang mở trước khi rời trang (ví dụ từ trang in phiếu quay lại)
+  const savedView = restoreUiState();
 
   // Chờ Firebase xác định trạng thái đăng nhập (khởi tạo listener trong auth.js)
   let user = null;
@@ -66,7 +68,7 @@ export async function initApp() {
   loadDashboardData();
 
   // Mở đúng mục khi đến từ trang khác, ví dụ ?view=evaluations từ nút "Quay lại" của phiếu in
-  const requestedView = new URLSearchParams(window.location.search).get("view");
+  const requestedView = new URLSearchParams(window.location.search).get("view") || savedView;
   if (requestedView && document.querySelector(`.nav-link[data-view="${requestedView}"]:not([hidden])`)) {
     switchView(requestedView);
   }
@@ -92,9 +94,16 @@ export function setupUI() {
   });
 
   // Quay lại từ trang phiếu (nút Quay lại / bfcache) hoặc đổi tab: nạp lại dữ liệu mới nhất
-  window.addEventListener("pageshow", refreshAll);
+  // Lưu bộ lọc và mục đang mở trước khi rời trang
+  window.addEventListener("pagehide", () => {
+    saveUiState(document.querySelector(".nav-link.active")?.dataset.view || "");
+  });
+  // Chỉ đồng bộ lại khi quay về từ bộ nhớ đệm hoặc đổi tab, và cách lần đồng bộ trước ít nhất 20 giây
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) refreshIfStale();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshAll();
+    if (!document.hidden) refreshIfStale();
   });
 }
 
@@ -108,8 +117,17 @@ export function renderActiveView(viewName) {
 }
 
 // Đọc dữ liệu dùng chung từ Firestore cho tài khoản đang đăng nhập (xem firestore-sync.js)
+let lastSyncAt = 0;
+const SYNC_MIN_GAP_MS = 20000;
+
 export async function syncInternsFromServer() {
+  lastSyncAt = Date.now();
   return syncAllFromServer(state.authProfile, state.currentUser?.uid);
+}
+
+function refreshIfStale() {
+  if (Date.now() - lastSyncAt < SYNC_MIN_GAP_MS) return;
+  refreshAll();
 }
 
 export async function refreshAll() {

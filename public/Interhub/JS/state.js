@@ -109,3 +109,46 @@ export const TICKET_STATUS_LABELS = {
   cho_to_cong_tac: "Chờ Tổ Công tác sinh viên",
   da_chot: "Đã chốt"
 };
+
+// ============================================
+// KHÔI PHỤC TRẠNG THÁI GIAO DIỆN KHI QUAY LẠI
+// Lưu bộ lọc (kỳ, bộ phận, tìm kiếm, trang) và mục đang mở vào sessionStorage của tab hiện tại.
+// ============================================
+
+const UI_STATE_KEY = "internhub-ui-state";
+
+export function saveUiState(activeView) {
+  try {
+    const snapshot = {
+      view: activeView || "",
+      evState: { ...evState, limits: { ...evState.limits } },
+      hrState: { ...hrState, limits: { ...hrState.limits } },
+      timesheet: { ...state.timesheet },
+      reports: { ...state.reports },
+      interns: { ...state.interns },
+      assignLimit: state.assignLimit
+    };
+    sessionStorage.setItem(UI_STATE_KEY, JSON.stringify(snapshot));
+  } catch (error) {
+    // Trình duyệt chặn sessionStorage: bỏ qua, trang vẫn hoạt động bình thường
+  }
+}
+
+// Trả về tên mục đã lưu (chuỗi rỗng nếu không có)
+export function restoreUiState() {
+  try {
+    const raw = sessionStorage.getItem(UI_STATE_KEY);
+    if (!raw) return "";
+    const snapshot = JSON.parse(raw);
+    if (snapshot.evState) Object.assign(evState, snapshot.evState);
+    if (snapshot.hrState) Object.assign(hrState, snapshot.hrState);
+    if (snapshot.timesheet) Object.assign(state.timesheet, snapshot.timesheet);
+    if (snapshot.reports) Object.assign(state.reports, snapshot.reports);
+    if (snapshot.interns) Object.assign(state.interns, snapshot.interns);
+    if (typeof snapshot.assignLimit === "number") state.assignLimit = snapshot.assignLimit;
+    return typeof snapshot.view === "string" ? snapshot.view : "";
+  } catch (error) {
+    return "";
+  }
+}
+
