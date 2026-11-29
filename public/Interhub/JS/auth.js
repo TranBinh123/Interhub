@@ -66,9 +66,16 @@ function isAdminEmail(user) {
 // Quyền quản trị đầy đủ: Admin kỹ thuật (theo email) hoặc tài khoản được cờ adminGranted
 // (cấp khi Admin duyệt lần đầu với vai trò Phòng Nhân sự).
 let grantedAdmin = false;
+// Phòng Nhân sự đã duyệt: được duyệt/từ chối tài khoản chờ (không cần cờ adminGranted)
+let grantedHR = false;
 
 export function hasAdminAccess() {
   return isAdminEmail(currentUser) || grantedAdmin;
+}
+
+// Duyệt/từ chối tài khoản: Admin, hoặc Phòng Nhân sự đã duyệt
+export function canApproveAccounts() {
+  return hasAdminAccess() || grantedHR;
 }
 
 // Chỉ trang đăng nhập (index.html hoặc thư mục gốc) mới được tự chuyển hướng
@@ -154,6 +161,7 @@ async function getUserProfile(uid) {
   const data = snapshot.data();
   if (currentUser && uid === currentUser.uid) {
     grantedAdmin = data.adminGranted === true && data.status === "approved" && data.isActive === true;
+    grantedHR = data.role === "hr" && data.status === "approved" && data.isActive === true;
   }
 
   return {
@@ -469,6 +477,7 @@ export async function handleAdminLogin() {
       await signOut(auth);
       currentUser = null;
       grantedAdmin = false;
+      grantedHR = false;
 
       showMessage(
         "adminError",
@@ -492,9 +501,15 @@ export async function handleAdminLogin() {
   }
 }
 
-export async function approveUser(userId, role) {
-  if (!hasAdminAccess()) {
+export async function approveUser(userId, role, department = "") {
+  if (!canApproveAccounts()) {
     showMessage("adminError", "Bạn không có quyền duyệt tài khoản.");
+    return false;
+  }
+
+  // Vai trò Phòng Nhân sự chỉ do Admin kỹ thuật duyệt (vì kèm quyền quản trị)
+  if (role === ROLES.HR && !isAdminEmail(currentUser)) {
+    showMessage("adminError", "Chỉ Admin kỹ thuật duyệt vai trò Phòng Nhân sự.");
     return false;
   }
 
@@ -508,6 +523,7 @@ export async function approveUser(userId, role) {
     const current = await getDoc(ref);
     const data = {
       role,
+      department: department || "",
       status: USER_STATUS.APPROVED,
       isActive: true,
       approvedAt: serverTimestamp(),
@@ -528,7 +544,7 @@ export async function approveUser(userId, role) {
 }
 
 export async function rejectUser(userId, reason) {
-  if (!hasAdminAccess()) {
+  if (!canApproveAccounts()) {
     showMessage("adminError", "Bạn không có quyền từ chối tài khoản.");
     return false;
   }
@@ -587,6 +603,7 @@ export const Auth = {
   hasAdminAccess,
   approveUser,
   rejectUser,
+  canApproveAccounts,
   deleteUserProfile,
   signOut: handleSignOut,
   getCurrentUser: () => currentUser,

@@ -9,7 +9,7 @@ import { setupSidebar } from "./components/sidebar.js";
 import { applyPageHeader, setupTopbar } from "./components/topbar.js";
 import { DemoStore, firestore } from "./db.js";
 import { applyRemoteCollection } from "./demo-store.js";
-import { saveUserRoleRemote, syncAllFromServer } from "./firestore-sync.js";
+import { syncAllFromServer } from "./firestore-sync.js";
 import { COLLECTIONS } from "./firebase-config.js";
 import { collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import { handleAssignChange, handleAssignClick, renderAssignments } from "./modules/assignments.js";
@@ -154,6 +154,13 @@ export function ensureAdmin() {
     throw new Error(
       "Bạn không có quyền truy cập bảng quản trị. Vui lòng đăng nhập bằng tài khoản Admin."
     );
+  }
+}
+
+// Duyệt/từ chối tài khoản: Admin hoặc Phòng Nhân sự
+export function ensureApprover() {
+  if (!Auth.canApproveAccounts()) {
+    throw new Error("Bạn không có quyền duyệt tài khoản.");
   }
 }
 
@@ -349,7 +356,8 @@ export async function handleAction(event) {
   button.disabled = true;
 
   try {
-    ensureAdmin();
+    if (action === "approve" || action === "reject") ensureApprover();
+    else ensureAdmin();
 
     if (action === "approve") {
       const roleSelect = admin.mountNode.querySelector(
@@ -360,7 +368,7 @@ export async function handleAction(event) {
 
       if (!Object.hasOwn(ASSIGNABLE_ROLES, role)) {
         announce(
-          "Vui lòng chọn HR (Phòng Nhân sự) hoặc Trưởng bộ phận trước khi duyệt.",
+          "Vui lòng chọn vai trò trước khi duyệt.",
           "error"
         );
         button.disabled = false;
@@ -377,7 +385,7 @@ export async function handleAction(event) {
         return;
       }
 
-      const ok = await Auth.approveUser(userId, role);
+      const ok = await Auth.approveUser(userId, role, deptCode);
 
       if (!ok) {
         throw new Error(
@@ -386,11 +394,11 @@ export async function handleAction(event) {
       }
 
       // Đồng bộ để có hồ sơ thành viên, rồi ghi bộ phận Admin đã chọn
+      // Vai trò và bộ phận đã được ghi lên Firestore cùng lúc với việc duyệt
       await refreshData();
       if (!NO_DEPT_ROLES.includes(role)) {
         const result = DemoStore.updateMember(userId, { role, department: deptCode });
         if (!result.ok) throw new Error(result.error);
-        await saveUserRoleRemote(userId, result.member.role, result.member.department);
       }
 
       announce("Đã duyệt tài khoản và gán vai trò.");
@@ -479,8 +487,8 @@ export async function initAdminPanel(target = "adminPanelRoot", options = {}) {
 
   shell();
   if (admin.currentRole === "hr") {
-    // Phòng Nhân sự không quản lý tài khoản: ẩn tab Tổng quan và Tài khoản
-    admin.mountNode.querySelectorAll('[data-tab="overview"], [data-tab="users"]').forEach(b => b.remove());
+    // Phòng Nhân sự: ẩn tab Tổng quan; tab Tài khoản để duyệt tài khoản chờ
+    admin.mountNode.querySelectorAll('[data-tab="overview"]').forEach(b => b.remove());
     admin.currentTab = "followup";
     admin.mountNode.querySelectorAll(".ih-tabs [data-tab]").forEach(item => {
       item.classList.toggle("is-active", item.dataset.tab === admin.currentTab);
