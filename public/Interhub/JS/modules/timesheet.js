@@ -4,6 +4,7 @@
 // Chấm công: tổng hợp theo kỳ và quản lý chi tiết từng ngày.
 // ============================================
 
+import { periodBounds } from "./attendance-export.js";
 import { showMessage } from "../components/messages.js";
 import { DemoStore, STATUS_LABEL } from "../db.js";
 import { state } from "../state.js";
@@ -80,6 +81,8 @@ function monthOfPeriodId(periodId) {
 export function timesheetRows(actor, periodId) {
   const today = DemoStore.todayIso();
   const month = monthOfPeriodId(periodId);
+  const bounds = periodBounds(month);
+  const inEvalPeriod = today >= bounds.start && today <= bounds.end;
 
   return DemoStore.timesheetInterns(actor, month).map(({ intern, ticket, days, canEdit }) => {
     const counts = {
@@ -110,6 +113,7 @@ export function timesheetRows(actor, periodId) {
       total: days.length,
       recorded: days.filter(day => day.recorded).length,
       today: days.find(day => day.date === today) || null,
+      inEvalPeriod,
       canEdit
     };
   });
@@ -120,6 +124,10 @@ export function timesheetRows(actor, periodId) {
 // ============================================
 
 export function timesheetTodayCell(row) {
+  if (row.inEvalPeriod === false) {
+    return `<small>Ngoài kỳ đánh giá</small>`;
+  }
+
   if (!row.today) {
     return `<small>Ngoài thời gian thực tập</small>`;
   }
