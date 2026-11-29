@@ -165,7 +165,7 @@ export function ensureApprover() {
 }
 
 export function watchUsers() {
-  if (admin.currentRole !== "admin" || admin.unwatchUsers) return;
+  if (!["admin", "hr"].includes(admin.currentRole) || admin.unwatchUsers) return;
 
   admin.unwatchUsers = onSnapshot(
     collection(firestore, COLLECTIONS.USERS),
@@ -203,8 +203,8 @@ export async function refreshData() {
   showLoading(true);
 
   try {
-    // Chỉ Admin đọc được danh sách tài khoản (Firestore Rules)
-    if (admin.currentRole === "admin") {
+    // Admin và Phòng Nhân sự đọc được danh sách tài khoản (Firestore Rules)
+    if (admin.currentRole === "admin" || admin.currentRole === "hr") {
       const userSnapshot = await getDocs(collection(firestore, COLLECTIONS.USERS));
       admin.users = userSnapshot.docs.map(item => ({
         id: item.id,
