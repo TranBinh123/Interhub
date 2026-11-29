@@ -228,6 +228,8 @@ service cloud.firestore {
         || (isSupervisor() && resource.data.department == myDept()
             && resource.data.status == 'chua_bat_dau')
         || (isSupervisor() && resource.data.department == myDept()
+            && resource.data.status == 'da_chot')
+        || (isSupervisor() && resource.data.department == myDept()
             && resource.data.evaluatorAssigned == true
             && resource.data.get('evaluatorUid', null) == null)
         || (isCommittee() && resource.data.committeeUid == request.auth.uid);
