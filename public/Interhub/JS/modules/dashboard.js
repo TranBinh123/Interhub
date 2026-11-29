@@ -642,8 +642,10 @@ export function userRow(user) {
         ${deleteButton}
       </div>
       ${noDepartments}`;
-  } else if (status === USER_STATUS.APPROVED && member && admin.currentRole !== "hr") {
+  } else if (status === USER_STATUS.APPROVED && member && !(admin.currentRole === "hr" && role === "hr")) {
+    // Phòng Nhân sự không đổi vai trò Phòng Nhân sự, và không gán được vai trò đó
     const roleOptions = Object.entries(MEMBER_ROLES)
+      .filter(([value]) => !(admin.currentRole === "hr" && value === "hr"))
       .map(([value, label]) => `<option value="${html(value)}" ${role === value ? "selected" : ""}>${html(label)}</option>`)
       .join("");
     controls = `

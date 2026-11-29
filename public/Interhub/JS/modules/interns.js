@@ -5,7 +5,7 @@
 
 import { announce } from "../components/messages.js";
 import { DemoStore, INTERN_COLUMNS } from "../db.js";
-import { ensureAdmin, ensureBusiness, refreshData, renderView } from "../layout.js";
+import { ensureAdmin, ensureApprover, ensureBusiness, refreshData, renderView } from "../layout.js";
 import { saveUserRoleRemote } from "../firestore-sync.js";
 import { NO_DEPT_ROLES, admin, state } from "../state.js";
 import { actorInfo, departmentLabel, escapeHtml, formatDate, html, isHR, parseViewDate, viewDate } from "../utils.js";
@@ -431,7 +431,9 @@ export async function handleDemoAction(action, button) {
   try {
     ensureBusiness();
     // Nạp dữ liệu mẫu, reset và quản lý tài khoản chỉ dành cho Admin
-    if (["load-sample", "reset-demo", "save-member"].includes(action)) ensureAdmin();
+    if (["load-sample", "reset-demo"].includes(action)) ensureAdmin();
+    // Phân công vai trò tài khoản: Admin hoặc Phòng Nhân sự
+    if (action === "save-member") ensureApprover();
   } catch (error) {
     announce(error.message, "error");
     return true;
@@ -546,7 +548,7 @@ export async function handleDemoAction(action, button) {
       announce("Đã cập nhật vai trò và bộ phận.", "success");
     } catch (error) {
       console.error("[InternHub] Không lưu được vai trò:", error);
-      announce("Không lưu được vai trò lên Firestore. Kiểm tra quyền Admin và Firestore Rules.", "error");
+      announce("Không lưu được vai trò lên Firestore. Kiểm tra quyền và Firestore Rules.", "error");
     }
   }
 
