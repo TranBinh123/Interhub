@@ -608,7 +608,8 @@ export function deptSelectHtml(selectedCode, attrs, allowEmpty) {
 
 export function userRow(user) {
   const status = user.status || USER_STATUS.PENDING;
-  const deleteButton = `
+  // Xóa tài khoản chỉ dành cho Admin kỹ thuật
+  const deleteButton = admin.currentRole === "hr" ? "" : `
         <button type="button" class="ih-btn ih-btn--danger"
           data-action="delete-user" data-user-id="${html(user.id)}">Xóa tài khoản</button>`;
   const id = html(user.id);
@@ -622,7 +623,9 @@ export function userRow(user) {
   let controls = "—";
 
   if (status === USER_STATUS.PENDING) {
+    // Phòng Nhân sự không tự duyệt vai trò Phòng Nhân sự
     const roleOptions = Object.entries(ASSIGNABLE_ROLES)
+      .filter(([value]) => !(admin.currentRole === "hr" && value === "hr"))
       .map(([value, label]) => `<option value="${html(value)}">${html(label)}</option>`)
       .join("");
     controls = `
@@ -639,7 +642,7 @@ export function userRow(user) {
         ${deleteButton}
       </div>
       ${noDepartments}`;
-  } else if (status === USER_STATUS.APPROVED && member) {
+  } else if (status === USER_STATUS.APPROVED && member && admin.currentRole !== "hr") {
     const roleOptions = Object.entries(MEMBER_ROLES)
       .map(([value, label]) => `<option value="${html(value)}" ${role === value ? "selected" : ""}>${html(label)}</option>`)
       .join("");
