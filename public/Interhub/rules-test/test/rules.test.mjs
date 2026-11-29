@@ -207,6 +207,11 @@ test("TBP đọc được phiếu tự đánh giá của bộ phận mình", asy
   await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I3")));
 });
 
+test("TBP đọc được phiếu đã chốt của bộ phận mình (để in báo cáo), khác bộ phận thì không", async () => {
+  await assertSucceeds(getDoc(ref(as("tbp1"), "tickets/EV-2026-11-I5")));
+  await assertFails(getDoc(ref(as("tbp2"), "tickets/EV-2026-11-I5")));
+});
+
 test("Tổ CTSV đọc được phiếu được giao, không đọc được phiếu khác", async () => {
   await assertSucceeds(getDoc(ref(as("com1"), "tickets/EV-2026-11-I4")));
   await assertFails(getDoc(ref(as("mentor2"), "tickets/EV-2026-11-I4")));
