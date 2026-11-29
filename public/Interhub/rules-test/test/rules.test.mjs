@@ -110,8 +110,14 @@ test("tài khoản chờ duyệt không đọc được danh mục bộ phận",
   await assertFails(getDoc(ref(as("pending1"), "departments/HD")));
 });
 
-test("HR không đổi được vai trò của người đã duyệt", async () => {
-  await assertFails(updateDoc(ref(as("hr1"), "users/mentor2"), { role: "supervisor" }));
+test("HR phân công lại TBP/người hướng dẫn/Tổ CTSV và bộ phận cho người đã duyệt", async () => {
+  await assertSucceeds(updateDoc(ref(as("hr1"), "users/mentor2"), { role: "supervisor", department: "CT" }));
+});
+
+test("HR không gán vai trò Phòng Nhân sự cho người đã duyệt, không đổi tài khoản Phòng Nhân sự, không đổi chính mình", async () => {
+  await assertFails(updateDoc(ref(as("hr1"), "users/mentor2"), { role: "hr" }));
+  await assertFails(updateDoc(ref(as("hr1"), "users/hr2"), { role: "supervisor" }));
+  await assertFails(updateDoc(ref(as("hr1"), "users/hr1"), { role: "mentor" }));
 });
 
 // ---------- Phòng Nhân sự duyệt tài khoản ----------
