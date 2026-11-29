@@ -160,14 +160,47 @@ export function ratingOf(score) {
 // Chỉ hiển thị khi đã chấm công xong hết (attendanceComplete) và có ít nhất một ngày công;
 // nếu chưa đủ thì trả về null để mọi nơi (phiếu in, form, báo cáo) hiện "—".
 // Nhận {id, scores, committeeScore} để dùng được cả với điểm đang nhập trên form.
+// Điểm tối đa của điểm trung bình tháng
+export const MAX_MONTHLY_SCORE = 10;
+
+// Số ngày từ `from` đến `to` (tính cả hai đầu)
+function daysBetween(from, to) {
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = to.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000) + 1;
+}
+
+// Ngày công chuẩn của SVTT trong kỳ (month = "YYYY-MM"):
+// khoảng thực tập trong kỳ (tháng đầu: ngày bắt đầu đến hết kỳ; tháng cuối: đầu kỳ đến ngày kết thúc; tháng giữa: cả kỳ),
+// trừ 1 ngày off cho mỗi 7 ngày trọn. Tuần lẻ (chưa đủ 7 ngày) không có ngày off.
+export function standardWorkDaysOf(intern, month) {
+  const span = internSpanFor(intern, month);
+  if (!span) return 0;
+  const calendar = daysBetween(span.start, span.end);
+  return calendar - Math.floor(calendar / 7);
+}
+
+export function standardWorkDays(ticketId) {
+  const state = read();
+  const ticket = state.tickets[ticketId];
+  const period = ticket && state.periods[ticket.periodId];
+  const intern = ticket && state.interns[ticket.internId];
+  if (!period || !intern) return 0;
+  return standardWorkDaysOf(intern, period.month);
+}
+
+// Điểm trung bình tháng = (điểm 3 phần × ngày công thực tế / ngày công chuẩn + điểm Tổ CTSV) / 4, tối đa 10.
+// Chỉ hiển thị khi đã chấm công xong hết (attendanceComplete) và có ngày công.
 export function monthlyAverage(ticket) {
   const parts = PARTS.map((p, i) => partScore(ticket.scores || [], i));
   const committee = typeof ticket.committeeScore === "number" ? ticket.committeeScore : null;
   if (parts.some(v => v === null) || committee === null) return null;
   if (!attendanceComplete(ticket.id)) return null;
-  const workDays = attendanceDays(ticket.id).reduce((sum, d) => sum + (d.code ? workDaysOf(d.code) : 0), 0);
-  if (workDays <= 0) return null;
-  return (parts.reduce((a, b) => a + b, 0) + committee) / 4;
+  const worked = attendanceDays(ticket.id).reduce((sum, d) => sum + (d.code ? workDaysOf(d.code) : 0), 0);
+  const standard = standardWorkDays(ticket.id);
+  if (worked <= 0 || standard <= 0) return null;
+  const scaled = parts.reduce((a, b) => a + b, 0) * worked / standard;
+  return Math.min(MAX_MONTHLY_SCORE, (scaled + committee) / 4);
 }
 
 // Tóm tắt điểm của phiếu. final = điểm đánh giá trung bình tháng (monthlyAverage),
@@ -2167,6 +2200,9 @@ export const DemoStore = {
   committeeTotal,
   ratingOf,
   monthlyAverage,
+  MAX_MONTHLY_SCORE,
+  standardWorkDays,
+  standardWorkDaysOf,
   monthlyRating,
   attendanceComplete,
   submitBlockers,
