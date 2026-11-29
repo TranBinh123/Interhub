@@ -99,8 +99,20 @@ service cloud.firestore {
       // Duyệt tài khoản, gán vai trò và bộ phận: Admin (đã xác minh)
       // Chỉ Admin kỹ thuật được cấp/thu quyền adminGranted, đổi email hoặc uid
       allow update: if isSuperAdmin();
+      // Chỉ Admin kỹ thuật được gán vai trò Phòng Nhân sự; tài khoản quản trị khác không gán được
       allow update: if isAdmin()
-        && !changedKeys().hasAny(['adminGranted', 'email', 'uid']);
+        && !changedKeys().hasAny(['adminGranted', 'email', 'uid'])
+        && (isSuperAdmin() || request.resource.data.get('role', null) != 'hr' || resource.data.get('role', null) == 'hr');
+
+      // Phòng Nhân sự duyệt hoặc từ chối tài khoản đang chờ (không duyệt chính mình, không duyệt vai trò hr,
+      // không cấp quyền quản trị). Chỉ gán được TBP, người hướng dẫn, Tổ CTSV.
+      allow update: if isHR()
+        && request.auth.uid != uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && changedKeys().hasOnly(['role', 'status', 'isActive', 'department', 'approvedAt', 'approvedBy', 'rejectionReason'])
+        && (request.resource.data.status == 'rejected'
+            || request.resource.data.role in ['supervisor', 'mentor', 'committee']);
 
       allow delete: if isSuperAdmin();
     }
