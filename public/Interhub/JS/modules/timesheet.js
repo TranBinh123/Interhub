@@ -114,6 +114,7 @@ export function timesheetRows(actor, periodId) {
       recorded: days.filter(day => day.recorded).length,
       today: days.find(day => day.date === today) || null,
       inEvalPeriod,
+      standardDays: DemoStore.standardWorkDaysOf(intern, month),
       canEdit
     };
   });
@@ -414,6 +415,7 @@ export function fillTimesheetRows() {
             : "<em>Chưa có phiếu</em>"}</td>
 
           <td class="r" data-label="Ngày công">${row.workDays}</td>
+          <td class="r" data-label="Ngày công chuẩn">${row.standardDays}</td>
           <td class="r" data-label="V · Vắng">${row.counts.V}</td>
           <td class="r" data-label="O · Off">${row.counts.O}</td>
           <td class="r" data-label="Đã ghi">${row.recorded}/${row.total}</td>
@@ -433,7 +435,7 @@ export function fillTimesheetRows() {
       `).join("")
     : `
       <tr class="empty-state">
-        <td colspan="9">Chưa có phiếu nào khớp bộ lọc</td>
+        <td colspan="10">Chưa có phiếu nào khớp bộ lọc</td>
       </tr>
     `;
 
@@ -695,6 +697,7 @@ export function renderTimesheetView() {
             <th>Bộ phận</th>
             <th>Trạng thái</th>
             <th class="r">Ngày công</th>
+            <th class="r">Ngày công chuẩn</th>
             <th class="r">V · Vắng</th>
             <th class="r">O · Off</th>
             <th class="r">Đã ghi</th>
