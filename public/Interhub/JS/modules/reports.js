@@ -20,50 +20,73 @@ const EXPORTS = {
 const exportOff = { att: new Set(), ev: new Set() }; // SVTT đang bỏ tick
 const exportListIds = { att: [], ev: [] };
 
-// Phạm vi: HR theo bộ phận đã chọn (hoặc tất cả); Trưởng bộ phận/Người hướng dẫn theo bộ phận của mình. Không có Tổ CTSV.
+// Phạm vi xuất:
+// HR: SVTT của bộ phận đã chọn (hoặc tất cả). Trưởng bộ phận: mọi SVTT của bộ phận mình (để in trình ký).
+// Người hướng dẫn: SVTT mình hướng dẫn (trên máy chỉ có phần được cấp quyền).
+// BM 07 lấy từ danh sách SVTT; BM 03 chỉ lấy phiếu đã chốt.
 function exportCandidates(kind) {
   const cfg = EXPORTS[kind];
   const periodId = state.reports.periodId;
   const period = DemoStore.listPeriods().find(p => p.id === periodId) || null;
-  if (!period) return { period: null, list: [], schools: [], interns: new Map(), school: "" };
+  if (!period) return { period: null, list: [], schools: [], school: "" };
   const bounds = periodBounds(period.month);
-  const interns = new Map(DemoStore.listInterns().map(i => [i.internId, i]));
   const dept = isHR() ? state.reports.dept : (state.userProfile?.department || "");
-  const inDept = t => (isHR() ? !dept || t.department === dept : !!dept && t.department === dept);
+  const inDept = d => (isHR() ? !dept || d === dept : !!dept && d === dept);
+  const interns = new Map(DemoStore.listInterns().map(i => [i.internId, i]));
+  const tickets = new Map(DemoStore.listAllTickets(periodId).map(t => [t.internId, t]));
 
+  let rows;
+  if (kind === "att") {
+    rows = [...interns.values()]
+      .filter(i => inDept(i.department))
+      .map(i => ({
+        internId: i.internId, name: i.fullName || "", school: i.school || "", department: i.department,
+        startDate: i.startDate, endDate: i.endDate, ticket: tickets.get(i.internId) || null
+      }));
+  } else {
+    rows = [...tickets.values()]
+      .filter(t => inDept(t.department) && t.status === STATUS.FINALIZED)
+      .map(t => {
+        const i = interns.get(t.internId) || {};
+        return {
+          internId: t.internId, name: t.internName || "", school: t.school || "", department: t.department,
+          startDate: i.startDate, endDate: i.endDate, ticket: t
+        };
+      });
+  }
   // Bỏ SVTT đã về trước đầu kỳ (không còn đưa vào danh sách)
-  const base = DemoStore.listAllTickets(periodId).filter(t => {
-    const intern = interns.get(t.internId);
-    return inDept(t)
-      && !(intern?.endDate && intern.endDate < bounds.start)
-      && (!cfg.finalizedOnly || t.status === STATUS.FINALIZED);
-  });
-  const schools = [...new Set(base.map(t => t.school || "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
+  rows = rows.filter(r => !(r.endDate && r.endDate < bounds.start));
+  const schools = [...new Set(rows.map(r => r.school).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const school = schools.includes(state.reports[cfg.schoolKey]) ? state.reports[cfg.schoolKey] : "";
-  const list = base
-    .filter(t => !school || (t.school || "") === school)
-    .sort((a, b) => (a.school || "").localeCompare(b.school || "", "vi") || a.internName.localeCompare(b.internName, "vi"));
-  return { period, list, schools, interns, school };
+  const list = rows
+    .filter(r => !school || r.school === school)
+    .sort((a, b) => (a.school || "").localeCompare(b.school || "", "vi") || a.name.localeCompare(b.name, "vi"));
+  return { period, list, schools, school };
+}
+
+// Chấm công của SVTT trong kỳ: Đủ (mọi ngày đã có ký hiệu), Thiếu, hoặc — nếu chưa có dữ liệu
+function attendanceLabel(period, row) {
+  const days = DemoStore.internAttendanceDays(row.internId, period.month);
+  if (!days.length) return "—";
+  return days.every(d => d.recorded) ? "Đủ" : "Thiếu";
 }
 
 function exportSectionHtml(kind) {
   const cfg = EXPORTS[kind];
-  const { period, list, schools, interns, school } = exportCandidates(kind);
-  exportListIds[kind] = list.map(t => t.id);
+  const { period, list, schools, school } = exportCandidates(kind);
+  exportListIds[kind] = list.map(r => r.internId);
   const off = exportOff[kind];
-  const chosen = list.filter(t => !off.has(t.id)).length;
-  const rowsHtml = list.length ? list.map(t => {
-    const intern = interns.get(t.internId) || {};
-    return `
+  const chosen = list.filter(r => !off.has(r.internId)).length;
+  const rowsHtml = list.length ? list.map(r => `
       <tr>
-        <td class="print-cell" data-label="Chọn"><input type="checkbox" class="print-check" data-${kind}-check="${escapeHtml(t.id)}" aria-label="Chọn ${escapeHtml(t.internName)}" ${off.has(t.id) ? "" : "checked"}></td>
-        <td data-label="Sinh viên">${escapeHtml(t.internName)}<br><small>${escapeHtml(t.internId)}</small></td>
-        <td data-label="Trường">${escapeHtml(t.school || "—")}</td>
-        <td data-label="Bộ phận">${escapeHtml(t.department)}</td>
-        <td data-label="Thời gian thực tập">${escapeHtml(formatDate(intern.startDate))} – ${escapeHtml(formatDate(intern.endDate))}</td>
-        <td data-label="Trạng thái">${escapeHtml(STATUS_LABEL[t.status] || t.status)}</td>
-      </tr>`;
-  }).join("") : `<tr class="empty-state"><td colspan="6">Không có SVTT nào trong bộ lọc đang chọn</td></tr>`;
+        <td class="print-cell" data-label="Chọn"><input type="checkbox" class="print-check" data-${kind}-check="${escapeHtml(r.internId)}" aria-label="Chọn ${escapeHtml(r.name)}" ${off.has(r.internId) ? "" : "checked"}></td>
+        <td data-label="Sinh viên">${escapeHtml(r.name)}<br><small>${escapeHtml(r.internId)}</small></td>
+        <td data-label="Trường">${escapeHtml(r.school || "—")}</td>
+        <td data-label="Bộ phận">${escapeHtml(r.department)}</td>
+        <td data-label="Thời gian thực tập">${escapeHtml(formatDate(r.startDate))} – ${escapeHtml(formatDate(r.endDate))}</td>
+        <td data-label="Trạng thái phiếu">${escapeHtml(r.ticket ? (STATUS_LABEL[r.ticket.status] || r.ticket.status) : "—")}</td>
+        <td data-label="Chấm công">${escapeHtml(period ? attendanceLabel(period, r) : "—")}</td>
+      </tr>`).join("") : `<tr class="empty-state"><td colspan="7">Không có SVTT nào trong bộ lọc đang chọn</td></tr>`;
 
   return `
     <h3>${escapeHtml(cfg.title)}</h3>
@@ -83,7 +106,7 @@ function exportSectionHtml(kind) {
     </div>
     <div class="table-wrap">
       <table class="table-cards">
-        <thead><tr><th class="print-cell">Chọn</th><th>Sinh viên</th><th>Trường</th><th>Bộ phận</th><th>Thời gian thực tập</th><th>Trạng thái</th></tr></thead>
+        <thead><tr><th class="print-cell">Chọn</th><th>Sinh viên</th><th>Trường</th><th>Bộ phận</th><th>Thời gian thực tập</th><th>Trạng thái phiếu</th><th>Chấm công</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>`;
@@ -95,21 +118,22 @@ function exportSectionsHtml() {
 
 async function exportList(kind) {
   const { period, list } = exportCandidates(kind);
-  const chosen = list.filter(t => !exportOff[kind].has(t.id));
+  const chosen = list.filter(r => !exportOff[kind].has(r.internId));
   if (!period || !chosen.length) return;
   try {
     if (kind === "att") {
       await exportAttendanceXlsx({
         periodMonth: period.month,
-        rows: chosen.map(t => ({ name: t.internName, days: DemoStore.attendanceDays(t.id) })),
+        rows: chosen.map(r => ({ name: r.name, days: DemoStore.internAttendanceDays(r.internId, period.month) })),
         filename: `BM07-cham-cong-${period.month}.xlsx`
       });
     } else {
-      const deptLabel = [...new Set(chosen.map(t => t.department))]
+      const tickets = chosen.map(r => r.ticket).filter(Boolean);
+      const deptLabel = [...new Set(tickets.map(t => t.department))]
         .map(code => `${code} - ${DemoStore.departmentName(code) || code}`).join("; ");
       await exportEvaluationList({
         periodMonth: period.month,
-        tickets: chosen,
+        tickets,
         deptLabel,
         filename: `BM03-danh-sach-danh-gia-${period.month}.xlsx`
       });
@@ -119,7 +143,7 @@ async function exportList(kind) {
     showMessage("error", "❌ " + (error.message || "Không xuất được file."));
   }
 }
-// HR: tất cả SVTT (lọc theo bộ phận nếu chọn). Trưởng bộ phận/Người hướng dẫn: chỉ bộ phận của mình.
+// HR: tất cả phiếu (lọc theo bộ phận nếu chọn). Trưởng bộ phận và người hướng dẫn: phiếu có trên máy (đã được cấp quyền).
 // Tổ Công tác sinh viên giữ phạm vi theo phân công (canView).
 export function reportTickets() {
   const { periodId, dept } = state.reports;
@@ -430,6 +454,53 @@ export function renderReportsView() {
               <td class="r" data-label="Đã chốt">${g.done}</td>
               <td class="r" data-label="Chờ Tổ CTSV">${g.waiting}</td>
             </tr>`).join("") : `<tr class="empty-state"><td colspan="4">Chưa có dữ liệu</td></tr>`}</tbody>
+        </table>
+      </div>
+      ${moreHtml}
+      ${exportSectionsHtml()}`;
+    return;
+  }
+
+  // Trưởng bộ phận: tổng và số đã chốt lấy từ số liệu bộ phận (đủ mọi phiếu của bộ phận);
+  // bảng kết quả và điểm trung bình lấy từ các phiếu đã chốt (đã được cấp quyền đọc)
+  if (role === "supervisor") {
+    const stats = DemoStore.listDeptStats(state.reports.periodId).filter(st => st.department === ownDept);
+    const total = stats.reduce((sum, st) => sum + st.total, 0);
+    const done = stats.reduce((sum, st) => sum + st.finalized, 0);
+    const pctDone = total ? Math.round((done / total) * 100) : 0;
+    const finals = list.filter(t => t.status === STATUS.FINALIZED);
+    const results = reportResults(list);
+    const dept = reportByDepartment(finals)[0] || {};
+    const limit = state.reports.limit || 5;
+    const shownResults = results.slice(0, limit);
+    const left = results.length - shownResults.length;
+    const moreHtml = left > 0
+      ? `<div class="more-row"><button type="button" class="btn btn-secondary btn-sm" data-rp-more>Xem thêm ${Math.min(left, 5)} (còn ${left})</button></div>`
+      : (results.length > 5 ? `<div class="more-row"><button type="button" class="btn btn-secondary btn-sm" data-rp-less>Thu gọn</button></div>` : "");
+    root.innerHTML = `
+      ${head}
+      ${toolbar}
+      <div class="stats-grid" style="margin:16px 0;">
+        <div class="stat-card"><div class="stat-label">Tổng phiếu</div><div class="stat-value">${total}</div></div>
+        <div class="stat-card"><div class="stat-label">Đã chốt</div><div class="stat-value">${done} <small>(${pctDone}%)</small></div></div>
+        <div class="stat-card"><div class="stat-label">Điểm đánh giá trung bình</div><div class="stat-value">${formatScore(dept.final ?? null)}</div></div>
+      </div>
+      <h3>Theo bộ phận</h3>
+      <div class="table-wrap">
+        <table class="table-cards">
+          <thead><tr><th>Bộ phận</th><th class="r">Tổng phiếu</th><th class="r">Đã chốt</th><th class="r">Điểm bộ phận</th><th class="r">Điểm Tổ CTSV</th><th class="r">Điểm đánh giá trung bình</th></tr></thead>
+          <tbody><tr>
+            <td data-label="Bộ phận">${escapeHtml(ownDept || "—")}<br><small>${escapeHtml(DemoStore.departmentName(ownDept))}</small></td>
+            <td class="r" data-label="Tổng phiếu">${total}</td><td class="r" data-label="Đã chốt">${done}</td>
+            <td class="r" data-label="Điểm bộ phận">${formatScore(dept.dept ?? null)}</td><td class="r" data-label="Điểm Tổ CTSV">${formatScore(dept.committee ?? null)}</td><td class="r" data-label="Điểm đánh giá trung bình">${formatScore(dept.final ?? null)}</td>
+          </tr></tbody>
+        </table>
+      </div>
+      <h3>Kết quả phiếu đã chốt</h3>
+      <div class="table-wrap">
+        <table class="table-cards">
+          <thead><tr><th>Sinh viên</th><th>Trường</th><th>Bộ phận</th><th class="r">Điểm bộ phận</th><th class="r">Điểm Tổ CTSV</th><th class="r">Điểm đánh giá trung bình</th></tr></thead>
+          <tbody>${reportResultRows(shownResults)}</tbody>
         </table>
       </div>
       ${moreHtml}
