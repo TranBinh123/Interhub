@@ -2,7 +2,7 @@
 
 InternHub là web app nội bộ giúp Phòng Nhân sự, Trưởng bộ phận, Người hướng dẫn và Tổ Công tác sinh viên đánh giá thực tập sinh theo từng kỳ (tháng). Mỗi SVTT trong một kỳ có một **phiếu đánh giá**; phiếu đi qua các bước chấm, duyệt và chốt, sau đó có thể in.
 
-> **Trạng thái hiện tại: prototype (dữ liệu mô phỏng).** Đăng nhập và hồ sơ người dùng dùng Firebase. Dữ liệu SVTT, bộ phận, kỳ và phiếu chỉ lưu trong `localStorage` của trình duyệt (xem mục 9) và không đồng bộ giữa các máy.
+> **Trạng thái hiện tại: pilot.** Đăng nhập, hồ sơ người dùng, SVTT, bộ phận, kỳ, phiếu và số liệu tổng quan lưu trên Firebase (Firestore) và đồng bộ giữa các máy. `localStorage` của trình duyệt chỉ là bản sao tạm để hiển thị nhanh (xem mục 9).
 
 ---
 
@@ -161,10 +161,10 @@ ES modules không chạy khi mở file trực tiếp (`file://`), nên cần m�
 
 ## 9. Dữ liệu mô phỏng và giới hạn
 
-- Kho mô phỏng nằm trong `localStorage`, khóa `internhub-demo-v3`. Dữ liệu dùng chung giữa các tab của **cùng một trình duyệt**, không dùng chung giữa các máy.
-- Xóa dữ liệu trình duyệt thì mất toàn bộ SVTT, kỳ và phiếu.
-- Phân quyền và trạng thái chỉ kiểm tra ở phía client. Quy tắc thật phải đặt ở máy chủ hoặc Firestore Rules trước khi dùng chính thức.
-- Muốn chuyển sang Firestore: hiện thực lại phần truy cập dữ liệu trong `JS/db.js` / `JS/demo-store.js`, các module giao diện giữ nguyên.
+- Nguồn dữ liệu thật là Firestore. `localStorage` (khóa `internhub-demo-v3`) chỉ giữ bản sao tạm; mỗi lần mở trang, ứng dụng tải lại từ Firestore.
+- Xóa dữ liệu trình duyệt không mất dữ liệu trên Firestore, chỉ làm trang tải lại từ đầu.
+- Quyền truy cập được kiểm tra ở Firestore Rules (`data/firestore.rules`). Kiểm tra nghiệp vụ (ví dụ độ dài nhận xét) vẫn nằm ở trình duyệt.
+- Thêm loại dữ liệu mới: khai báo trong `JS/firestore-sync.js` và thêm quy tắc tương ứng trong Rules.
 
 ---
 
