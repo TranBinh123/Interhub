@@ -4,7 +4,7 @@
 // ============================================
 
 import { Auth } from "./auth.js";
-import { announce, showDemoBanner, showLoading } from "./components/messages.js";
+import { announce, showLoading } from "./components/messages.js";
 import { setupSidebar } from "./components/sidebar.js";
 import { applyPageHeader, setupTopbar } from "./components/topbar.js";
 import { DemoStore, firestore } from "./db.js";
@@ -25,7 +25,6 @@ import { html, isHR, normalizeEmail } from "./utils.js";
 // Khung ứng dụng (app.html): khởi tạo, ghép sidebar/topbar, chuyển view.
 // Phần khung trang quản trị (admin.html) nằm ở nửa dưới của file này.
 export async function initApp() {
-  showDemoBanner();
   // Mục đang mở trước khi rời trang (ví dụ từ trang in phiếu quay lại)
   const savedView = restoreUiState();
 
