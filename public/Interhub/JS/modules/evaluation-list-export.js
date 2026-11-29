@@ -61,7 +61,9 @@ function rowData(ticket) {
   });
   const [H, M, R] = blocks;
   const G = p1 + p2 + p3;
-  const S = R + M + H > 0 ? (G * H + G * M + G * R) / (R + M + H) : "";
+  // Giống app: chỉ có điểm trung bình khi đã chấm công xong (monthlyAverage)
+  const complete = DemoStore.attendanceComplete(ticket.id);
+  const S = complete && R + M + H > 0 ? (G * H + G * M + G * R) / (R + M + H) : "";
   const T = ticket.committeeParts ? ticket.committeeParts[0] : 0;
   const U = ticket.committeeParts ? ticket.committeeParts[1] : 0;
   const V = T + U;
