@@ -297,6 +297,7 @@ export async function loadTicketsFromFirestore(profile, uid) {
     queries = [
       query(col, where("department", "==", dept), where("status", "==", "cho_truong_bo_phan")),
       query(col, where("department", "==", dept), where("status", "==", "chua_bat_dau")),
+      query(col, where("department", "==", dept), where("status", "==", "da_chot")),
       query(col, where("department", "==", dept), where("evaluatorAssigned", "==", true), where("evaluatorUid", "==", null))
     ];
   } else if (role === "committee") {
