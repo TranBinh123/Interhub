@@ -13,7 +13,7 @@ service cloud.firestore {
     // Tạm tắt xác minh email cho giai đoạn pilot.
     // Khi bật lại: thay bằng  request.auth != null && request.auth.token.email_verified == true
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     // Admin kỹ thuật: đúng email đã xác minh (không phụ thuộc document users)
