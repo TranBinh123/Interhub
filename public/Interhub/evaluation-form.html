@@ -490,7 +490,7 @@
     import { syncAllFromServer } from "./JS/firestore-sync.js";
     import {
       DemoStore, ITEMS, PARTS, STATUS, STATUS_LABEL,
-      SCORE_MIN, SCORE_MAX, SCORE_STEP, DEMO_BANNER,
+      SCORE_MIN, SCORE_MAX, SCORE_STEP,
       partScore, scoreSummary, formatDateTime
     } from "./JS/demo-store.js";
 
@@ -593,15 +593,11 @@
       refresh();
     }
 
-    // Banner mô phỏng và trạng thái phiếu, đặt ngay trên form
+    // Dòng trạng thái phiếu, đặt ngay trên form
     function renderHeader() {
-      if (!$("demoBanner")) {
-        $("evaluationForm").insertAdjacentHTML("beforebegin", `
-          <div id="demoBanner" class="message show" style="background:#fff7ed;color:#9a3412;">
-            ${esc(DEMO_BANNER)}
-          </div>
-          <div id="statusLine" class="message show" style="background:#f0f9ff;color:#075985;"></div>
-        `);
+      if (!$("statusLine")) {
+        $("evaluationForm").insertAdjacentHTML("beforebegin",
+          `<div id="statusLine" class="message show" style="background:#f0f9ff;color:#075985;"></div>`);
       }
       $("statusLine").textContent =
         `Người đánh giá: ${currentTicket.evaluatorName || "—"} · Tổ CTSV: ${currentTicket.committeeName || "—"} · Trạng thái: ${STATUS_LABEL[currentTicket.status]} · Đã gửi ${currentTicket.sendCount} lần · Cập nhật ${formatDateTime(currentTicket.updatedAt)}`;
