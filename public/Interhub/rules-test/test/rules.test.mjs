@@ -101,9 +101,13 @@ test("đăng ký rồi chưa xác minh email: tạo và đọc được hồ sơ
   await assertSucceeds(getDoc(ref(db, "users/unverified1")));
 });
 
-// Chế độ pilot: chưa bật xác minh email, tài khoản đã duyệt vẫn đọc được dữ liệu
-test("tài khoản đã duyệt nhưng chưa xác minh email vẫn đọc được danh mục (pilot)", async () => {
-  await assertSucceeds(getDoc(ref(as("mentor1", "mentor1@test.vn", false), "departments/HD")));
+// Xác minh email đã bật: tài khoản chưa xác minh không đọc được dữ liệu, tài khoản đã xác minh đọc được
+test("tài khoản đã duyệt nhưng chưa xác minh email không đọc được danh mục", async () => {
+  await assertFails(getDoc(ref(as("mentor1", "mentor1@test.vn", false), "departments/HD")));
+});
+
+test("tài khoản đã duyệt và đã xác minh email đọc được danh mục", async () => {
+  await assertSucceeds(getDoc(ref(as("mentor1", "mentor1@test.vn", true), "departments/HD")));
 });
 
 test("tài khoản chờ duyệt không đọc được danh mục bộ phận", async () => {
