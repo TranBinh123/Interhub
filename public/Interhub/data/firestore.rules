@@ -114,6 +114,15 @@ service cloud.firestore {
         && (request.resource.data.status == 'rejected'
             || request.resource.data.role in ['supervisor', 'mentor', 'committee']);
 
+      // Phòng Nhân sự phân công lại vai trò (TBP, người hướng dẫn, Tổ CTSV) và bộ phận cho tài khoản đã duyệt
+      // (không đổi tài khoản Phòng Nhân sự, không gán vai trò Phòng Nhân sự, không đổi chính mình)
+      allow update: if isHR()
+        && request.auth.uid != uid
+        && resource.data.status == 'approved'
+        && resource.data.role in ['supervisor', 'mentor', 'committee']
+        && request.resource.data.role in ['supervisor', 'mentor', 'committee']
+        && changedKeys().hasOnly(['role', 'department']);
+
       allow delete: if isSuperAdmin();
     }
 
