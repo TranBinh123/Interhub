@@ -19,6 +19,7 @@ async function seed() {
     const db = ctx.firestore();
     const user = (uid, data) => setDoc(doc(db, "users", uid), { uid, email: `${uid}@test.vn`, fullName: uid, isActive: true, status: "approved", ...data });
     await user("hr1", { role: "hr", department: "" });
+    await user("hr2", { role: "hr", department: "", adminGranted: true });
     await user("tbp1", { role: "supervisor", department: "HD" });
     await user("tbp2", { role: "supervisor", department: "CT" });
     await user("mentor1", { role: "mentor", department: "HD" });
@@ -109,8 +110,43 @@ test("tài khoản chờ duyệt không đọc được danh mục bộ phận",
   await assertFails(getDoc(ref(as("pending1"), "departments/HD")));
 });
 
-test("HR không có cờ adminGranted không được đổi vai trò người khác", async () => {
+test("HR không đổi được vai trò của người đã duyệt", async () => {
   await assertFails(updateDoc(ref(as("hr1"), "users/mentor2"), { role: "supervisor" }));
+});
+
+// ---------- Phòng Nhân sự duyệt tài khoản ----------
+test("HR duyệt tài khoản chờ thành TBP, người hướng dẫn hoặc Tổ CTSV", async () => {
+  await assertSucceeds(updateDoc(ref(as("hr1"), "users/pending1"), { role: "mentor", department: "HD", status: "approved", isActive: true, approvedAt: "t1", approvedBy: "hr1" }));
+});
+
+test("HR từ chối tài khoản chờ", async () => {
+  await assertSucceeds(updateDoc(ref(as("hr1"), "users/pending1"), { status: "rejected", isActive: false, rejectionReason: "Không thuộc đơn vị", approvedAt: "t1", approvedBy: "hr1" }));
+});
+
+test("HR không duyệt được vai trò Phòng Nhân sự", async () => {
+  await assertFails(updateDoc(ref(as("hr1"), "users/pending1"), { role: "hr", status: "approved", isActive: true, approvedAt: "t1", approvedBy: "hr1" }));
+});
+
+test("HR không tự cấp quyền quản trị khi duyệt", async () => {
+  await assertFails(updateDoc(ref(as("hr1"), "users/pending1"), { role: "mentor", status: "approved", isActive: true, adminGranted: true, approvedAt: "t1", approvedBy: "hr1" }));
+});
+
+test("HR không duyệt được chính mình và không xóa được tài khoản", async () => {
+  await assertFails(updateDoc(ref(as("hr1"), "users/hr1"), { role: "mentor", status: "approved", isActive: true, approvedAt: "t1" }));
+  await assertFails(deleteDoc(ref(as("hr1"), "users/mentor2")));
+});
+
+test("người hướng dẫn không duyệt được tài khoản", async () => {
+  await assertFails(updateDoc(ref(as("mentor1"), "users/pending1"), { role: "mentor", status: "approved", isActive: true, approvedAt: "t1", approvedBy: "mentor1" }));
+});
+
+test("tài khoản HR có cờ quản trị không gán được vai trò Phòng Nhân sự, nhưng gán được TBP", async () => {
+  await assertFails(updateDoc(ref(as("hr2"), "users/mentor2"), { role: "hr" }));
+  await assertSucceeds(updateDoc(ref(as("hr2"), "users/mentor2"), { role: "supervisor", department: "HD" }));
+});
+
+test("Admin kỹ thuật (đúng email) được gán vai trò Phòng Nhân sự", async () => {
+  await assertSucceeds(updateDoc(ref(as("super1", "dptbinh193@gmail.com", true), "users/mentor2"), { role: "hr" }));
 });
 
 test("Admin kỹ thuật (đúng email) được đổi vai trò", async () => {
