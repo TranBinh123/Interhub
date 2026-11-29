@@ -83,5 +83,5 @@ In thử một phiếu đã chốt: logo hiển thị, bỏ tick "Headers and fo
 | Đăng nhập xong quay lại `index.html` | Tài khoản chưa `approved` hoặc `isActive = false`; nhờ Admin duyệt |
 | Admin không thấy danh sách tài khoản | Email không trùng `ADMIN_EMAIL`, hoặc rules chưa cho phép đọc `users` |
 | Phiếu in không có logo | Thiếu `assets/logo.png` |
-| Mất dữ liệu SVTT/kỳ/phiếu | Đã xóa dữ liệu trình duyệt (dữ liệu mô phỏng nằm trong `localStorage`) |
-| Dữ liệu khác nhau giữa các máy | Đúng như thiết kế của bản mô phỏng |
+| Thiếu dữ liệu SVTT/kỳ/phiếu trên một máy | Trình duyệt chưa tải lại: tải lại trang (dữ liệu thật nằm trên Firestore) |
+| Số liệu khác nhau giữa các máy | Tải lại trang để đồng bộ; nếu vẫn lệch, HR kiểm tra số liệu tổng hợp |
