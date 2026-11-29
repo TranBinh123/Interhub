@@ -38,7 +38,7 @@ const ADMIN_EMAIL = "dptbinh193@gmail.com";
 
 // TẮT (false) khi triển khai thật: người dùng phải xác minh email trước khi vào ứng dụng.
 // Chỉ bật true khi cần thử nghiệm nội bộ không gửi email.
-const SKIP_EMAIL_VERIFICATION = true; // Tạm tắt cho pilot. Bật lại khi đưa vào các đơn vị (xem rules: signedIn)
+const SKIP_EMAIL_VERIFICATION = false; // Tạm tắt cho pilot. Bật lại khi đưa vào các đơn vị (xem rules: signedIn)
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
