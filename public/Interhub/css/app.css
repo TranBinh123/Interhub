@@ -2225,6 +2225,10 @@ tbody tr:hover { background: #f3f9fa; }
     transition: left .32s cubic-bezier(.2, .7, .2, 1), background-color .18s ease, color .18s ease;
   }
   .sidebar-toggle:hover { background: var(--surface-hover, #f1f5f9); color: var(--text, #0f172a); }
+  .sidebar-toggle__icon { display: block; }
+  .sidebar-toggle__icon--open { display: none; }
+  .app-container.sidebar-collapsed .sidebar-toggle__icon--close { display: none; }
+  .app-container.sidebar-collapsed .sidebar-toggle__icon--open { display: block; }
   .sidebar-toggle:focus-visible { outline: 2px solid var(--accent, #0a6a73); outline-offset: 2px; }
 
   .app-container {
