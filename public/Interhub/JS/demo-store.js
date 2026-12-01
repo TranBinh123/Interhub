@@ -248,6 +248,7 @@ function seedOfficialDepartments(state) {
 const readMemo = { raw: undefined, value: null };
 
 function read() {
+  if (unsavedState) return unsavedState;
   let raw = null;
   try {
     const legacy = !localStorage.getItem(STORAGE_KEY);
@@ -359,28 +360,48 @@ function readRaw() {
   }
 }
 
+// Dữ liệu mới nhất không lưu được vào localStorage (bộ nhớ đầy): giữ trong bộ nhớ của phiên hiện tại
+let unsavedState = null;
+
 function writeLocal(state) {
   readMemo.raw = undefined; // dữ liệu đã đổi: lần đọc sau phân tích lại
+  const json = JSON.stringify(state);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, json);
+    unsavedState = null;
     return true;
   } catch (error) {
-    return false;
+    // Bộ nhớ đầy: xóa cache của phiên bản cũ (khóa v2) rồi thử lại một lần
+    try {
+      localStorage.removeItem(LEGACY_KEY);
+      localStorage.setItem(STORAGE_KEY, json);
+      unsavedState = null;
+      return true;
+    } catch (retryError) {
+      unsavedState = state;
+      return false;
+    }
   }
 }
 
-// Trả về false nếu trình duyệt không lưu được (bộ nhớ đầy, chế độ riêng tư hoặc đang chặn lưu trữ)
+// Luôn đẩy thay đổi lên Firestore, kể cả khi localStorage đầy (dữ liệu trên máy chủ không phụ thuộc cache).
+// Trả về false nếu không lưu được cả trên trình duyệt lẫn máy chủ.
 function write(state) {
   const prev = readRaw();
   const saved = writeLocal(state);
-  if (saved && persistHook) {
+  if (!saved) {
+    console.error("[InternHub] Bộ nhớ trình duyệt đầy, thay đổi chỉ được đồng bộ lên máy chủ");
+    window.dispatchEvent(new CustomEvent("internhub:storage-full"));
+  }
+  if (persistHook) {
     try {
       persistHook(prev, state);
     } catch (error) {
       console.error("[InternHub] Lỗi đồng bộ:", error);
+      return false;
     }
   }
-  return saved;
+  return saved || !!persistHook;
 }
 
 // Thay một nhóm dữ liệu (interns, periods…) trong trình duyệt bằng dữ liệu đọc từ Firestore (không gửi ngược lên)

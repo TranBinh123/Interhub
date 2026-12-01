@@ -4,7 +4,7 @@
 // ============================================
 
 import { Auth } from "./auth.js";
-import { announce, showLoading } from "./components/messages.js";
+import { announce, showLoading, showMessage } from "./components/messages.js";
 import { setupSidebar } from "./components/sidebar.js";
 import { applyPageHeader, setupTopbar } from "./components/topbar.js";
 import { DemoStore, firestore } from "./db.js";
@@ -93,6 +93,14 @@ export function setupUI() {
   });
 
   // Quay lại từ trang phiếu (nút Quay lại / bfcache) hoặc đổi tab: nạp lại dữ liệu mới nhất
+  // Bộ nhớ trình duyệt đầy: báo cho người dùng (tối đa một lần mỗi phút)
+  let lastStorageWarn = 0;
+  window.addEventListener("internhub:storage-full", () => {
+    if (Date.now() - lastStorageWarn < 60000) return;
+    lastStorageWarn = Date.now();
+    showMessage("error", "Bộ nhớ trình duyệt đã đầy. Dữ liệu vẫn được lưu lên hệ thống, nhưng nên xóa dữ liệu trang của app trong cài đặt trình duyệt để app chạy ổn định.", 10000);
+  });
+
   // Lưu bộ lọc và mục đang mở trước khi rời trang
   window.addEventListener("pagehide", () => {
     saveUiState(document.querySelector(".nav-link.active")?.dataset.view || "");
