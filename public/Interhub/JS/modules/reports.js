@@ -14,13 +14,18 @@ import { exportEvaluationList } from "./evaluation-list-export.js";
 // ===== Xuất danh sách: tick chọn, lọc theo trường, mặc định chọn tất cả =====
 // att: báo cáo ngày công (BM 07), mọi phiếu trong kỳ. ev: danh sách đánh giá (BM 03), chỉ phiếu đã chốt.
 const EXPORTS = {
-  att: { title: "Báo cáo ngày công (BM 07)", schoolKey: "attSchool", finalizedOnly: false },
-  ev: { title: "Danh sách đánh giá SVTT (BM 03)", schoolKey: "evSchool", finalizedOnly: true }
+  att: { title: "Báo cáo ngày công (BM 07)", schoolKey: "attSchool", nameKey: "attName", limitKey: "attLimit", finalizedOnly: false },
+  ev: { title: "Danh sách đánh giá SVTT (BM 03)", schoolKey: "evSchool", nameKey: "evName", limitKey: "evLimit", finalizedOnly: true }
 };
 const exportOff = { att: new Set(), ev: new Set() }; // SVTT đang bỏ tick
 const exportListIds = { att: [], ev: [] };
 
 // Phạm vi xuất:
+// Chuyển về chữ thường, bỏ dấu tiếng Việt để tìm kiếm không phân biệt dấu
+function foldText(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+
 // HR: SVTT của bộ phận đã chọn (hoặc tất cả). Trưởng bộ phận: mọi SVTT của bộ phận mình (để in trình ký).
 // Người hướng dẫn: SVTT mình hướng dẫn (trên máy chỉ có phần được cấp quyền).
 // BM 07 lấy từ danh sách SVTT; BM 03 chỉ lấy phiếu đã chốt.
@@ -58,8 +63,10 @@ function exportCandidates(kind) {
   rows = rows.filter(r => !(r.endDate && r.endDate < bounds.start));
   const schools = [...new Set(rows.map(r => r.school).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const school = schools.includes(state.reports[cfg.schoolKey]) ? state.reports[cfg.schoolKey] : "";
+  const nameQ = foldText(state.reports[cfg.nameKey] || "").trim();
   const list = rows
     .filter(r => !school || r.school === school)
+    .filter(r => !nameQ || foldText(r.name).includes(nameQ) || foldText(r.internId).includes(nameQ))
     .sort((a, b) => (a.school || "").localeCompare(b.school || "", "vi") || a.name.localeCompare(b.name, "vi"));
   return { period, list, schools, school };
 }
@@ -77,7 +84,10 @@ function exportSectionHtml(kind) {
   exportListIds[kind] = list.map(r => r.internId);
   const off = exportOff[kind];
   const chosen = list.filter(r => !off.has(r.internId)).length;
-  const rowsHtml = list.length ? list.map(r => `
+  const limit = state.reports[cfg.limitKey] || 5;
+  const shown = list.slice(0, limit);
+  const left = list.length - shown.length;
+  const rowsHtml = list.length ? shown.map(r => `
       <tr>
         <td class="print-cell" data-label="Chọn"><input type="checkbox" class="print-check" data-${kind}-check="${escapeHtml(r.internId)}" aria-label="Chọn ${escapeHtml(r.name)}" ${off.has(r.internId) ? "" : "checked"}></td>
         <td data-label="Sinh viên">${escapeHtml(r.name)}<br><small>${escapeHtml(r.internId)}</small></td>
@@ -87,10 +97,14 @@ function exportSectionHtml(kind) {
         <td data-label="Trạng thái phiếu">${escapeHtml(r.ticket ? (STATUS_LABEL[r.ticket.status] || r.ticket.status) : "—")}</td>
         <td data-label="Chấm công">${escapeHtml(period ? attendanceLabel(period, r) : "—")}</td>
       </tr>`).join("") : `<tr class="empty-state"><td colspan="7">Không có SVTT nào trong bộ lọc đang chọn</td></tr>`;
+  const moreHtml = left > 0
+    ? `<div class="more-row"><button type="button" class="btn btn-secondary btn-sm" data-${kind}-more>Xem thêm ${Math.min(left, 5)} (còn ${left})</button></div>`
+    : (list.length > 5 ? `<div class="more-row"><button type="button" class="btn btn-secondary btn-sm" data-${kind}-less>Thu gọn</button></div>` : "");
 
   return `
     <h3>${escapeHtml(cfg.title)}</h3>
     <div class="assign-toolbar">
+      <input type="search" data-${kind}-name value="${escapeHtml(state.reports[cfg.nameKey] || "")}" placeholder="Tìm theo tên hoặc mã SVTT" aria-label="Tìm SVTT (${escapeHtml(cfg.title)})">
       <select data-${kind}-school aria-label="Trường (${escapeHtml(cfg.title)})">
         <option value="">Tất cả trường</option>
         ${schools.map(sc => `<option value="${escapeHtml(sc)}" ${school === sc ? "selected" : ""}>${escapeHtml(sc)}</option>`).join("")}
@@ -109,7 +123,8 @@ function exportSectionHtml(kind) {
         <thead><tr><th class="print-cell">Chọn</th><th>Sinh viên</th><th>Trường</th><th>Bộ phận</th><th>Thời gian thực tập</th><th>Trạng thái phiếu</th><th>Chấm công</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-    </div>`;
+    </div>
+    ${moreHtml}`;
 }
 
 function exportSectionsHtml() {
@@ -346,12 +361,41 @@ export function renderReportsView() {
       exportOff.ev = new Set();
       state.reports.limit = 5;
       state.reports.schoolLimit = 5;
+      state.reports.attLimit = 5;
+      state.reports.evLimit = 5;
       renderReportsView();
+    });
+    root.addEventListener("input", event => {
+      for (const kind of Object.keys(EXPORTS)) {
+        if (event.target.matches(`[data-${kind}-name]`)) {
+          const caret = event.target.selectionStart;
+          state.reports[EXPORTS[kind].nameKey] = event.target.value;
+          state.reports[EXPORTS[kind].limitKey] = 5;
+          renderReportsView();
+          const input = root.querySelector(`[data-${kind}-name]`);
+          if (input) {
+            input.focus();
+            input.setSelectionRange(caret, caret);
+          }
+          return;
+        }
+      }
     });
     root.addEventListener("click", event => {
       for (const kind of Object.keys(EXPORTS)) {
         if (event.target.closest(`[data-${kind}-export]`)) {
           exportList(kind);
+          return;
+        }
+        if (event.target.closest(`[data-${kind}-more]`)) {
+          const key = EXPORTS[kind].limitKey;
+          state.reports[key] = (state.reports[key] || 5) + 5;
+          renderReportsView();
+          return;
+        }
+        if (event.target.closest(`[data-${kind}-less]`)) {
+          state.reports[EXPORTS[kind].limitKey] = 5;
+          renderReportsView();
           return;
         }
         if (event.target.closest(`[data-${kind}-all]`)) {
