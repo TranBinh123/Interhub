@@ -2220,6 +2220,6 @@ tbody tr:hover { background: #f3f9fa; }
     width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 11px;
     background: none; cursor: pointer; color: var(--text); font-size: 18px;
   }
-  .app-container.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+  .app-container.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
   .app-container.sidebar-collapsed .sidebar { display: none; }
 }
