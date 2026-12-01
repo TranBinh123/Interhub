@@ -61,19 +61,17 @@ function rowData(ticket) {
   });
   const [H, M, R] = blocks;
   const G = p1 + p2 + p3;
-  const X = H + M + R;
-  // Ngày công chuẩn (cột AC): khớp với DemoStore.standardWorkDays dùng trong app
-  const std = DemoStore.standardWorkDays(ticket.id);
   // Giống app: chỉ có điểm trung bình khi đã chấm công xong (monthlyAverage)
   const complete = DemoStore.attendanceComplete(ticket.id);
-  const S = complete && X > 0 && std > 0 ? (G * X) / std : "";
+  const S = complete && R + M + H > 0 ? (G * H + G * M + G * R) / (R + M + H) : "";
   const T = ticket.committeeParts ? ticket.committeeParts[0] : 0;
   const U = ticket.committeeParts ? ticket.committeeParts[1] : 0;
   const V = T + U;
   const W = S === "" ? "" : S + V;
-  const Y = W === "" ? "" : Math.min(DemoStore.MAX_MONTHLY_SCORE, W / 4);
+  const X = H + M + R;
+  const Y = W === "" ? "" : W / 4;
   const Z = Y === "" ? "" : ratingOfMonthly(Y);
-  return { p: [p1, p2, p3], H, M, R, G, S, T, U, V, W, X, Y, Z, std };
+  return { p: [p1, p2, p3], H, M, R, G, S, T, U, V, W, X, Y, Z };
 }
 
 function buildSheetXml(xml, { month, year, prevMonth, prevYear, deptLabel, tickets }) {
@@ -97,7 +95,6 @@ function buildSheetXml(xml, { month, year, prevMonth, prevYear, deptLabel, ticke
   writeCell(row(4), "I", `Đánh giá của Bộ phận tiếp nhận SV\nTừ ngày ${d(6, month, year)}  Đến ngày ${d(15, month, year)}`);
   writeCell(row(4), "N", `Đánh giá của Bộ phận tiếp nhận SV\nTừ ngày ${d(16, month, year)}  Đến ngày ${d(25, month, year)}`);
   writeCell(row(16), "S", `Đà Nẵng, ngày     tháng    năm ${year}`);
-  if (row(5)) writeCell(row(5), "AC", "Ngày công chuẩn");
 
   // Dòng SVTT
   const dataRows = tickets.map((t, i) => {
@@ -116,14 +113,13 @@ function buildSheetXml(xml, { month, year, prevMonth, prevYear, deptLabel, ticke
       writeFormula(el, cSum, `SUM(${c1}${n}:${c3}${n})`, r.G);
       writeCell(el, cDays, [r.H, r.M, r.R][idx]);
     });
-    writeFormula(el, "S", `IFERROR((G${n}*H${n}+L${n}*M${n}+Q${n}*R${n})/AC${n},"")`, r.S);
+    writeFormula(el, "S", `IFERROR((G${n}*H${n}+L${n}*M${n}+Q${n}*R${n})/(R${n}+M${n}+H${n}),"")`, r.S);
     writeCell(el, "T", r.T);
     writeCell(el, "U", r.U);
     writeFormula(el, "V", `SUM(T${n}:U${n})`, r.V);
     writeFormula(el, "W", `IF(S${n}="","",S${n}+V${n})`, r.W);
     writeFormula(el, "X", `H${n}+M${n}+R${n}`, r.X);
-    writeFormula(el, "Y", `IF(W${n}="","",MIN(10,W${n}/4))`, r.Y);
-    writeCell(el, "AC", r.std);
+    writeFormula(el, "Y", `IF(W${n}="","",W${n}/4)`, r.Y);
     writeFormula(el, "Z", `IF(Y${n}="","",IF(Y${n}>=9.5,"Xuất sắc 1",IF(Y${n}>=9,"Xuất sắc 2",IF(Y${n}>=8,"Giỏi",IF(Y${n}>=7,"Khá",IF(Y${n}>=5,"TB","Kém"))))))`, r.Z);
     writeCell(el, "AA", t.strengths || "");
     writeCell(el, "AB", t.improvements || "");
@@ -154,7 +150,7 @@ function buildSheetXml(xml, { month, year, prevMonth, prevYear, deptLabel, ticke
     sheetData.appendChild(el);
   });
 
-  doc.getElementsByTagNameNS(NS, "dimension")[0].setAttribute("ref", `A1:AC${TEMPLATE_LAST_ROW + delta}`);
+  doc.getElementsByTagNameNS(NS, "dimension")[0].setAttribute("ref", `A1:AB${TEMPLATE_LAST_ROW + delta}`);
   [...doc.getElementsByTagNameNS(NS, "mergeCell")].forEach(m => m.setAttribute("ref", shiftRowRef(m.getAttribute("ref"), delta)));
 
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + new XMLSerializer().serializeToString(doc.documentElement);
