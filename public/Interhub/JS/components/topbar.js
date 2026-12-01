@@ -18,6 +18,26 @@ export function setupTopbar() {
   document.getElementById("menuToggle").addEventListener("click", () => {
     document.getElementById("appContainer").classList.toggle("sidebar-open");
   });
+
+  // Màn hình rộng: ẩn/hiện thanh bên, nhớ lựa chọn trong trình duyệt của người dùng này
+  const container = document.getElementById("appContainer");
+  const collapseBtn = document.getElementById("sidebarCollapseBtn");
+  const wide = window.matchMedia("(min-width: 769px)");
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem("internhub-sidebar") === "collapsed";
+  } catch (error) {
+    collapsed = false;
+  }
+  if (collapsed && wide.matches) container.classList.add("sidebar-collapsed");
+  collapseBtn?.addEventListener("click", () => {
+    const hidden = container.classList.toggle("sidebar-collapsed");
+    try {
+      localStorage.setItem("internhub-sidebar", hidden ? "collapsed" : "open");
+    } catch (error) {
+      // Trình duyệt chặn lưu: chỉ là lựa chọn tạm thời
+    }
+  });
   applyPageHeader("dashboard");
 }
 
