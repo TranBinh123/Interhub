@@ -160,9 +160,6 @@ export function ratingOf(score) {
 // Chỉ hiển thị khi đã chấm công xong hết (attendanceComplete) và có ít nhất một ngày công;
 // nếu chưa đủ thì trả về null để mọi nơi (phiếu in, form, báo cáo) hiện "—".
 // Nhận {id, scores, committeeScore} để dùng được cả với điểm đang nhập trên form.
-// Điểm tối đa của điểm trung bình tháng
-export const MAX_MONTHLY_SCORE = 10;
-
 // Số ngày từ `from` đến `to` (tính cả hai đầu)
 function daysBetween(from, to) {
   const [y1, m1, d1] = from.split("-").map(Number);
@@ -189,18 +186,17 @@ export function standardWorkDays(ticketId) {
   return standardWorkDaysOf(intern, period.month);
 }
 
-// Điểm trung bình tháng = (điểm 3 phần × ngày công thực tế / ngày công chuẩn + điểm Tổ CTSV) / 4, tối đa 10.
-// Chỉ hiển thị khi đã chấm công xong hết (attendanceComplete) và có ngày công.
+// Điểm đánh giá trung bình tháng = cột Y của BM03: (tổng điểm 3 phần + điểm Tổ CTSV) / 4.
+// Chỉ hiển thị khi đã chấm công xong hết (attendanceComplete) và có ít nhất một ngày công;
+// nếu chưa đủ thì trả về null để mọi nơi (phiếu in, form, báo cáo) hiện "—".
 export function monthlyAverage(ticket) {
   const parts = PARTS.map((p, i) => partScore(ticket.scores || [], i));
   const committee = typeof ticket.committeeScore === "number" ? ticket.committeeScore : null;
   if (parts.some(v => v === null) || committee === null) return null;
   if (!attendanceComplete(ticket.id)) return null;
-  const worked = attendanceDays(ticket.id).reduce((sum, d) => sum + (d.code ? workDaysOf(d.code) : 0), 0);
-  const standard = standardWorkDays(ticket.id);
-  if (worked <= 0 || standard <= 0) return null;
-  const scaled = parts.reduce((a, b) => a + b, 0) * worked / standard;
-  return Math.min(MAX_MONTHLY_SCORE, (scaled + committee) / 4);
+  const workDays = attendanceDays(ticket.id).reduce((sum, d) => sum + (d.code ? workDaysOf(d.code) : 0), 0);
+  if (workDays <= 0) return null;
+  return (parts.reduce((a, b) => a + b, 0) + committee) / 4;
 }
 
 // Tóm tắt điểm của phiếu. final = điểm đánh giá trung bình tháng (monthlyAverage),
@@ -2200,7 +2196,6 @@ export const DemoStore = {
   committeeTotal,
   ratingOf,
   monthlyAverage,
-  MAX_MONTHLY_SCORE,
   standardWorkDays,
   standardWorkDaysOf,
   monthlyRating,
