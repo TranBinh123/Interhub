@@ -2212,14 +2212,31 @@ tbody tr:hover { background: #f3f9fa; }
   font-size: 12px;
 }
 
-/* Nút ẩn/hiện thanh bên trên màn hình rộng (ghi đè các quy tắc menu-toggle ở trên) */
-.sidebar-collapse-btn { display: none; }
+/* Nút ẩn/hiện thanh bên: nằm ngay mép sidebar, icon kiểu thanh bên, chuyển động mượt (chỉ màn hình rộng) */
+.sidebar-toggle { display: none; }
 @media (min-width: 769px) {
-  .sidebar-collapse-btn {
+  .sidebar-toggle {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 11px;
-    background: none; cursor: pointer; color: var(--text); font-size: 18px;
+    position: fixed; top: 16px; left: calc(var(--sidebar-w, 256px) - 15px); z-index: 30;
+    width: 30px; height: 30px; padding: 0; cursor: pointer;
+    border: 1px solid var(--border, #dbe3ea); border-radius: 9px;
+    background: var(--surface, #fff); color: var(--text-muted, #64748b);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+    transition: left .32s cubic-bezier(.2, .7, .2, 1), background-color .18s ease, color .18s ease;
   }
-  .app-container.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
-  .app-container.sidebar-collapsed .sidebar { display: none; }
+  .sidebar-toggle:hover { background: var(--surface-hover, #f1f5f9); color: var(--text, #0f172a); }
+  .sidebar-toggle:focus-visible { outline: 2px solid var(--accent, #0a6a73); outline-offset: 2px; }
+
+  .app-container {
+    --sidebar-w: 256px;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    transition: grid-template-columns .32s cubic-bezier(.2, .7, .2, 1);
+  }
+  .app-container.sidebar-collapsed { --sidebar-w: 0px; }
+  .sidebar {
+    transition: padding .32s cubic-bezier(.2, .7, .2, 1), opacity .2s ease;
+  }
+  .app-container.sidebar-collapsed .sidebar {
+    padding-left: 0; padding-right: 0; opacity: 0; pointer-events: none;
+  }
 }
