@@ -10,6 +10,14 @@
 </head>
 <body>
   <div class="app-container" id="appContainer">
+    <!-- Nút ẩn/hiện thanh bên (màn hình rộng): cố định ở mép sidebar -->
+    <button class="sidebar-toggle" id="sidebarCollapseBtn" type="button" title="Ẩn/hiện thanh bên" aria-label="Ẩn/hiện thanh bên">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="3"/>
+        <line x1="9" y1="4" x2="9" y2="20"/>
+      </svg>
+    </button>
+
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="logo">
@@ -95,7 +103,6 @@
               <span id="topbarUserRole">—</span>
             </div>
           </div>
-          <button class="menu-toggle sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Ẩn/hiện thanh bên" aria-label="Ẩn/hiện thanh bên">☰</button>
           <button class="menu-toggle" id="menuToggle">☰</button>
         </div>
       </div>
