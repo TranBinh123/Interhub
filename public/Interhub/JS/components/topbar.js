@@ -30,8 +30,18 @@ export function setupTopbar() {
     collapsed = false;
   }
   if (collapsed && wide.matches) container.classList.add("sidebar-collapsed");
+  const syncToggleLabel = () => {
+    const hidden = container.classList.contains("sidebar-collapsed");
+    const label = hidden ? "Mở thanh bên" : "Thu gọn thanh bên";
+    if (collapseBtn) {
+      collapseBtn.title = label;
+      collapseBtn.setAttribute("aria-label", label);
+    }
+  };
+  syncToggleLabel();
   collapseBtn?.addEventListener("click", () => {
     const hidden = container.classList.toggle("sidebar-collapsed");
+    syncToggleLabel();
     try {
       localStorage.setItem("internhub-sidebar", hidden ? "collapsed" : "open");
     } catch (error) {
